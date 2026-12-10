@@ -48,6 +48,7 @@ jobs:
         run: |
           set -euo pipefail
           brew tap andreasgriffin/bitcoin-safe
+          brew trust andreasgriffin/bitcoin-safe
           formula_path="$(brew --repository andreasgriffin/bitcoin-safe)/Formula/bitcoin-safe.rb"
           printf '%s' "$FORMULA_BASE64" | base64 -D > "$formula_path"
           ruby -c "$formula_path"
@@ -119,6 +120,7 @@ jobs:
         run: |
           set -euo pipefail
           brew tap andreasgriffin/bitcoin-safe
+          brew trust andreasgriffin/bitcoin-safe
           formula_path="$(brew --repository andreasgriffin/bitcoin-safe)/Formula/bitcoin-safe-nightly.rb"
           printf '%s' "$FORMULA_BASE64" | base64 -D > "$formula_path"
           ruby -c "$formula_path"

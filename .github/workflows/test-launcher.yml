@@ -28,6 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           brew tap andreasgriffin/bitcoin-safe
+          brew trust andreasgriffin/bitcoin-safe
           tap_path="$(brew --repository andreasgriffin/bitcoin-safe)"
           # Test exactly the files in the workflow checkout.
           mkdir -p "$tap_path/Casks"
