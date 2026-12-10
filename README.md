@@ -1,16 +1,30 @@
 # Bitcoin-Safe Homebrew tap
 
-Experimental macOS installation with a Finder/Dock launcher (Homebrew must already be installed and up to date):
+## Install Bitcoin-Safe
+
+macOS installation with a Finder/Dock launcher (Homebrew must already be installed and up to date):
 
 ```sh
 brew install --cask andreasgriffin/bitcoin-safe/bitcoin-safe-app
 ```
 
-This installs the source-based formula as a dependency and creates **Bitcoin Safe (Homebrew).app** in Applications, without replacing the standalone DMG app. Open it from Finder. To use a user-owned Applications directory instead:
+This installs the source-based formula as a dependency and creates **Bitcoin Safe (Homebrew).app** in Applications. The distinct name prevents a collision with the standalone DMG app, **Bitcoin Safe.app**. To use a user-owned Applications directory instead:
 
 ```sh
 brew install --cask --appdir="$HOME/Applications" andreasgriffin/bitcoin-safe/bitcoin-safe-app
 ```
+
+## Start Bitcoin-Safe
+
+**Option 1 — Graphical icon:** Open your Applications folder and double-click **Bitcoin Safe (Homebrew)**. You can also pin the icon to the Dock.
+
+**Option 2 — Terminal:**
+
+```sh
+bitcoin-safe
+```
+
+## Update and uninstall
 
 Update the application with `brew update` followed by `brew upgrade andreasgriffin/bitcoin-safe/bitcoin-safe` (or `brew upgrade` for all packages). The launcher always uses Homebrew's `opt/bitcoin-safe` path, so formula upgrades and rollbacks do not require a launcher update. The Cask version is the launcher version, not the wallet version.
 
@@ -21,9 +35,11 @@ brew uninstall --cask andreasgriffin/bitcoin-safe/bitcoin-safe-app
 brew uninstall andreasgriffin/bitcoin-safe/bitcoin-safe
 ```
 
-Neither recipe deletes wallet data. The launcher uses the existing `icon.icns` from a fixed upstream commit with a verified SHA-256; Homebrew builds the small shell-based app bundle locally. No new release assets or quarantine-removal steps are required. The launcher is experimental: a real Finder launch, Gatekeeper, camera, Bluetooth, Dock identity and permission behavior still need manual macOS testing. The **Test Bitcoin-Safe launcher** workflow checks install, icon, command forwarding and uninstall on ARM and Intel, but does not launch the graphical interface.
+Neither recipe deletes wallet data. The launcher uses the existing `icon.icns` from a fixed upstream commit with a verified SHA-256; Homebrew builds the small shell-based app bundle locally. No new release assets or quarantine-removal steps are required. macOS may request permission for features such as camera or Bluetooth access. The **Test Bitcoin-Safe launcher** workflow checks install, icon, command forwarding and uninstall on ARM and Intel; it does not test the graphical interface or device permissions.
 
-Experimental terminal-only macOS source installation:
+## Terminal-only installation
+
+To install without the graphical launcher:
 
 ```sh
 brew install andreasgriffin/bitcoin-safe/bitcoin-safe
@@ -34,8 +50,9 @@ brew upgrade andreasgriffin/bitcoin-safe/bitcoin-safe
 
 Homebrew must already be installed. This tap uses a private Python virtual environment
 and Bitcoin-Safe's Poetry lockfile. Application data is outside the keg; back up wallets
-before upgrades or downgrades. Local GUI, permission, hardware-wallet and wallet-format
-compatibility tests are still needed. Python installation is not Apple notarization.
+before upgrades or downgrades. Python installation is not Apple notarization. Hardware-wallet compatibility, device
+permissions and wallet-format compatibility across upgrades and rollbacks require
+separate testing.
 
 ## Automatic release synchronization
 

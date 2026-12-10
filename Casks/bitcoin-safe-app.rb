@@ -56,10 +56,17 @@ cask "bitcoin-safe-app" do
   end
 
   caveats <<~EOS
-    Open Bitcoin Safe (Homebrew) from your Applications folder, or run bitcoin-safe.
-    Update the application itself with:
-      brew upgrade andreasgriffin/bitcoin-safe/bitcoin-safe
-    This launcher does not require a new Cask for each application release.
-    The launcher is experimental; macOS security and device permission prompts may still appear.
+    Start Bitcoin-Safe
+    ------------------
+    1. Graphical icon (Finder or Dock)
+       Open your Applications folder and double-click Bitcoin Safe (Homebrew).
+
+    2. Terminal
+       bitcoin-safe
+
+    Update Bitcoin-Safe
+    -------------------
+       brew update
+       brew upgrade andreasgriffin/bitcoin-safe/bitcoin-safe
   EOS
 end
