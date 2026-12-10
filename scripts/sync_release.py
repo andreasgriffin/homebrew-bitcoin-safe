@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Synchronize the tap with upstream releases, not the highest version number."""
+import argparse
 import base64
 import hashlib
 import json
@@ -69,6 +70,18 @@ def integer_field(formula, name):
     return int(matches[0]) if matches else 0
 
 
+def rewrite_formula(old, version, url, checksum, epoch, revision=0):
+    new = old
+    for name, value in (("url", url), ("version", version), ("sha256", checksum)):
+        field(new, name)
+        new = re.sub(rf'^  {name} "[^"\n]+"$', lambda _: f'  {name} "{value}"', new, count=1, flags=re.M)
+    new = re.sub(r'^  (?:version_scheme|revision) \d+\n', '', new, flags=re.M)
+    extra = (f"  version_scheme {epoch}\n" if epoch else "") + (f"  revision {revision}\n" if revision else "")
+    if extra:
+        new = re.sub(r'^(  version "[^"\n]+"\n)', lambda m: m.group(1) + extra, new, count=1, flags=re.M)
+    return new
+
+
 def update_formula(old, version, url, checksum):
     if (field(old, "version"), field(old, "url"), field(old, "sha256")) == (version, url, checksum):
         return old
@@ -82,17 +95,42 @@ def update_formula(old, version, url, checksum):
     # transition from the initial development snapshot, increment the epoch.
     if not normal or version_of(version)[1] <= version_of(previous)[1]:
         epoch += 1
-    new = old
-    for name, value in (("url", url), ("version", version), ("sha256", checksum)):
-        field(new, name)
-        new = re.sub(rf'^  {name} "[^"\n]+"$', f'  {name} "{value}"', new, count=1, flags=re.M)
-    new = re.sub(r'^  (?:version_scheme|revision) \d+\n', '', new, flags=re.M)
-    if epoch:
-        new = re.sub(r'^(  version "[^"\n]+"\n)', rf'\g<1>  version_scheme {epoch}\n', new, count=1, flags=re.M)
-    return new.replace("; initial development snapshot", "")
+    return rewrite_formula(old, version, url, checksum, epoch).replace("; initial development snapshot", "")
 
 
-def archive_checksum(url):
+def manual_version(source_version):
+    version, numeric = version_of(source_version)
+    if numeric < MINIMUM:
+        raise ValueError("Commit version is below the minimum supported version 2.5.0")
+    # A commit with a stable-looking source version is not necessarily a release.
+    # Reserve stable formula versions for the automatic release synchronizer.
+    # Using a distinct dev suffix also lets automation resume at the same base version.
+    if re.fullmatch(r"\d+\.\d+\.\d+", version):
+        return version + "-dev.0"
+    return version
+
+
+def update_manual_formula(old, version, url, checksum):
+    previous = field(old, "version")
+    if (previous, field(old, "url"), field(old, "sha256")) == (version, url, checksum):
+        return old
+    epoch = integer_field(old, "version_scheme")
+    if previous == version:
+        revision = integer_field(old, "revision") + 1
+    else:
+        revision = 0
+        # Homebrew does not use PEP 440 ordering. Conservatively advance the
+        # scheme on every differing prerelease version (and on a downgrade).
+        # This also handles the previous date-based development version.
+        normal = re.fullmatch(r"\d+\.\d+\.\d+", previous) and re.fullmatch(r"\d+\.\d+\.\d+", version)
+        if not normal or version_of(version)[1] <= version_of(previous)[1]:
+            epoch += 1
+    # Preserve the initial development marker: stable sync must still tolerate
+    # the absence of a stable release before the first one has been published.
+    return rewrite_formula(old, version, url, checksum, epoch, revision)
+
+
+def archive_info(url, *, read_version=False):
     # No API token is sent to the archive host. Never execute or extract source.
     digest = hashlib.sha256()
     with tempfile.TemporaryFile() as archive:
@@ -109,7 +147,47 @@ def archive_checksum(url):
             with tar.extractfile(files["bitcoin_safe/dynamic_lib_load.py"]) as code:
                 if b"def check_qr_packaging(" not in code.read():
                     raise ValueError("Release lacks ZXing smoke test required by this formula")
-    return digest.hexdigest()
+            version = None
+            if read_version:
+                # Keep Python 3.10 compatibility for the unattended stable mode.
+                try:
+                    import tomllib
+                except ModuleNotFoundError as exc:
+                    raise RuntimeError("Manual commit mode requires Python 3.11 or newer") from exc
+                with tar.extractfile(files["pyproject.toml"]) as config:
+                    metadata = tomllib.load(config)
+                version = metadata["tool"]["poetry"]["version"]
+                if not isinstance(version, str):
+                    raise ValueError("Expected a string version in pyproject.toml")
+    return digest.hexdigest(), version
+
+
+def archive_checksum(url):
+    return archive_info(url)[0]
+
+
+def sync_commit(commit_hash):
+    if not re.fullmatch(r"[0-9a-fA-F]{7,40}", commit_hash):
+        raise ValueError("Provide a full or abbreviated hexadecimal commit SHA (7–40 characters)")
+    requested = commit_hash.lower()
+    commit = api(f"commits/{requested}")["sha"]
+    if not re.fullmatch(r"[0-9a-f]{40}", commit) or not commit.startswith(requested):
+        raise ValueError("GitHub returned an unexpected commit SHA")
+    url = f"https://github.com/{UPSTREAM}/archive/{commit}.tar.gz"
+    old = FORMULA.read_text()
+    if field(old, "url") == url:
+        print(f"Commit {commit} is already selected; nothing to do.")
+        return old, old
+    checksum, source_version = archive_info(url, read_version=True)
+    version = manual_version(source_version)
+    new = update_manual_formula(old, version, url, checksum)
+    print(f"Selected manual commit {commit} (upstream version {source_version})")
+    print(f"Formula version: {field(old, 'version')} -> {version}")
+    for name in ("revision", "version_scheme"):
+        print(f"{name}: {integer_field(old, name)} -> {integer_field(new, name)}")
+    print(f"SHA-256: {checksum}")
+    print("Note: the stable-release workflow can replace this snapshot when an eligible release exists.")
+    return old, new
 
 
 def sync():
@@ -135,11 +213,23 @@ def sync():
 
 
 def main():
-    old, new = sync()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--commit", metavar="SHA", help="Select an upstream commit manually (Python 3.11+)")
+    parser.add_argument("--dry-run", action="store_true", help="Preview changes without writing files or CI outputs")
+    args = parser.parse_args()
+    old, new = sync_commit(args.commit) if args.commit else sync()
     changed = old != new
+    if args.dry_run:
+        import difflib
+        print("".join(difflib.unified_diff(old.splitlines(True), new.splitlines(True),
+                                         fromfile=str(FORMULA), tofile=str(FORMULA))), end="")
+        print(f"Dry run: would change formula: {changed}")
+        return
     if changed:
         FORMULA.write_text(new)
     print(f"Formula changed: {changed}")
+    if args.commit:
+        return  # Manual mode never emits stable workflow outputs.
     if output := os.environ.get("GITHUB_OUTPUT"):
         with open(output, "a") as stream:
             stream.write(f"changed={str(changed).lower()}\n")
