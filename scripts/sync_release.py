@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Synchronize the tap with upstream releases, not the highest version number."""
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import tarfile
+import tempfile
+from urllib.error import HTTPError
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+UPSTREAM = "andreasgriffin/bitcoin-safe"
+MINIMUM = (2, 5, 0)  # Older releases use ZBar.
+FORMULA = Path("Formula/bitcoin-safe.rb")
+VERSION = re.compile(r"v?(\d+)\.(\d+)\.(\d+)(?:[-.]?(?:alpha|beta|rc|a|b|dev)[.-]?\d+)?", re.I)
+
+
+def version_of(tag):
+    match = VERSION.fullmatch(tag)
+    if not match:
+        raise ValueError(f"Unsupported release tag: {tag!r}")
+    return tag.removeprefix("v"), tuple(map(int, match.groups()))
+
+
+def eligible(release):
+    if release["draft"] or release["prerelease"] or not release.get("published_at"):
+        return False
+    # Also reject prerelease-looking tags accidentally marked as stable.
+    if not re.fullmatch(r"v?\d+\.\d+\.\d+", release["tag_name"]):
+        return False
+    return version_of(release["tag_name"])[1] >= MINIMUM
+
+
+def api(path, missing_ok=False):
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "bitcoin-safe-tap-sync"}
+    if token := os.environ.get("GH_TOKEN"):
+        headers["Authorization"] = f"Bearer {token}"
+    request = Request(f"https://api.github.com/repos/{UPSTREAM}/{path}", headers=headers)
+    try:
+        with urlopen(request, timeout=60) as response:
+            return json.load(response)
+    except HTTPError as exc:
+        if missing_ok and exc.code == 404:
+            return None
+        raise
+
+
+def select_release(get=api):
+    # GitHub's Latest endpoint excludes drafts and prereleases. Never fall
+    # back to the release list or tags, even if no eligible stable release exists.
+    latest = get("releases/latest", missing_ok=True)
+    return latest if latest and eligible(latest) else None
+
+
+def field(formula, name):
+    matches = re.findall(rf'^  {name} "([^"\n]+)"$', formula, re.M)
+    if len(matches) != 1:
+        raise ValueError(f"Expected exactly one top-level {name} field")
+    return matches[0]
+
+
+def integer_field(formula, name):
+    matches = re.findall(rf'^  {name} (\d+)$', formula, re.M)
+    if len(matches) > 1:
+        raise ValueError(f"Duplicate {name} field")
+    return int(matches[0]) if matches else 0
+
+
+def update_formula(old, version, url, checksum):
+    if (field(old, "version"), field(old, "url"), field(old, "sha256")) == (version, url, checksum):
+        return old
+    previous = field(old, "version")
+    # Refuse silent replacement of an already pinned release at the same version.
+    if previous == version:
+        raise ValueError("Same release version now resolves to different source/checksum; investigate before updating")
+    epoch = integer_field(old, "version_scheme")
+    normal = re.fullmatch(r"\d+\.\d+\.\d+", previous) and re.fullmatch(r"\d+\.\d+\.\d+", version)
+    # Normal numeric upgrades need no epoch change. For rollback and every
+    # transition from the initial development snapshot, increment the epoch.
+    if not normal or version_of(version)[1] <= version_of(previous)[1]:
+        epoch += 1
+    new = old
+    for name, value in (("url", url), ("version", version), ("sha256", checksum)):
+        field(new, name)
+        new = re.sub(rf'^  {name} "[^"\n]+"$', f'  {name} "{value}"', new, count=1, flags=re.M)
+    new = re.sub(r'^  (?:version_scheme|revision) \d+\n', '', new, flags=re.M)
+    if epoch:
+        new = re.sub(r'^(  version "[^"\n]+"\n)', rf'\g<1>  version_scheme {epoch}\n', new, count=1, flags=re.M)
+    return new.replace("; initial development snapshot", "")
+
+
+def archive_checksum(url):
+    # No API token is sent to the archive host. Never execute or extract source.
+    digest = hashlib.sha256()
+    with tempfile.TemporaryFile() as archive:
+        with urlopen(Request(url, headers={"User-Agent": "bitcoin-safe-tap-sync"}), timeout=120) as response:
+            while chunk := response.read(1024 * 1024):
+                digest.update(chunk)
+                archive.write(chunk)
+        archive.seek(0)
+        with tarfile.open(fileobj=archive, mode="r:gz") as tar:
+            files = {m.name.split("/", 1)[-1]: m for m in tar if m.isfile()}
+            for required in ("pyproject.toml", "poetry.lock", "bitcoin_safe/__main__.py", "bitcoin_safe/dynamic_lib_load.py"):
+                if required not in files:
+                    raise ValueError(f"Missing required source file: {required}")
+            with tar.extractfile(files["bitcoin_safe/dynamic_lib_load.py"]) as code:
+                if b"def check_qr_packaging(" not in code.read():
+                    raise ValueError("Release lacks ZXing smoke test required by this formula")
+    return digest.hexdigest()
+
+
+def sync():
+    old = FORMULA.read_text()
+    release = select_release()
+    if release is None:
+        if "initial development snapshot" not in old:
+            raise RuntimeError("No eligible stable release remains; the tap is unchanged. Review or disable the formula manually.")
+        print("No eligible stable release yet; keeping the initial development snapshot.")
+        return old, old
+    tag = release["tag_name"]
+    version, _ = version_of(tag)
+    commit = api(f"commits/{quote(tag, safe='')}")["sha"]
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise ValueError("Unexpected commit SHA")
+    url = f"https://github.com/{UPSTREAM}/archive/{commit}.tar.gz"
+    print(f"Selected {tag} at {commit}")
+    # Skip the archive download for an already tracked immutable commit.
+    if field(old, "version") == version and field(old, "url") == url:
+        return old, old
+    checksum = archive_checksum(url)
+    return old, update_formula(old, version, url, checksum)
+
+
+def main():
+    old, new = sync()
+    changed = old != new
+    if changed:
+        FORMULA.write_text(new)
+    print(f"Formula changed: {changed}")
+    if output := os.environ.get("GITHUB_OUTPUT"):
+        with open(output, "a") as stream:
+            stream.write(f"changed={str(changed).lower()}\n")
+            if changed:
+                stream.write(f"formula={base64.b64encode(new.encode()).decode()}\n")
+
+
+if __name__ == "__main__":
+    main()
