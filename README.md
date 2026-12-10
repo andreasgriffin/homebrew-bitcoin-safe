@@ -1,6 +1,29 @@
 # Bitcoin-Safe Homebrew tap
 
-Experimental macOS source installation:
+Experimental macOS installation with a Finder/Dock launcher (Homebrew must already be installed and up to date):
+
+```sh
+brew install --cask andreasgriffin/bitcoin-safe/bitcoin-safe-app
+```
+
+This installs the source-based formula as a dependency and creates **Bitcoin Safe (Homebrew).app** in Applications, without replacing the standalone DMG app. Open it from Finder. To use a user-owned Applications directory instead:
+
+```sh
+brew install --cask --appdir="$HOME/Applications" andreasgriffin/bitcoin-safe/bitcoin-safe-app
+```
+
+Update the application with `brew update` followed by `brew upgrade andreasgriffin/bitcoin-safe/bitcoin-safe` (or `brew upgrade` for all packages). The launcher always uses Homebrew's `opt/bitcoin-safe` path, so formula upgrades and rollbacks do not require a launcher update. The Cask version is the launcher version, not the wallet version.
+
+To remove the launcher and, optionally, the underlying application:
+
+```sh
+brew uninstall --cask andreasgriffin/bitcoin-safe/bitcoin-safe-app
+brew uninstall andreasgriffin/bitcoin-safe/bitcoin-safe
+```
+
+Neither recipe deletes wallet data. The launcher uses the existing `icon.icns` from a fixed upstream commit with a verified SHA-256; Homebrew builds the small shell-based app bundle locally. No new release assets or quarantine-removal steps are required. The launcher is experimental: a real Finder launch, Gatekeeper, camera, Bluetooth, Dock identity and permission behavior still need manual macOS testing. The **Test Bitcoin-Safe launcher** workflow checks install, icon, command forwarding and uninstall on ARM and Intel, but does not launch the graphical interface.
+
+Experimental terminal-only macOS source installation:
 
 ```sh
 brew install andreasgriffin/bitcoin-safe/bitcoin-safe
