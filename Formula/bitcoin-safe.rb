@@ -2,10 +2,10 @@ class BitcoinSafe < Formula
   desc "Desktop software for managing Bitcoin cold storage wallets"
   homepage "https://bitcoin-safe.org/"
   # Release fields managed by scripts/sync_release.py; initial development snapshot.
-  url "https://github.com/andreasgriffin/bitcoin-safe/archive/1e7286c62a01e4c561beff35eb0244d5cd5a1ac9.tar.gz"
-  version "2.5.0-dev.20261209"
-  revision 1
-  sha256 "dbd5d2429be76fe94d32165b4cbd2737044f5a2cea8aa48b66c07aa13ed8d262"
+  url "https://github.com/andreasgriffin/bitcoin-safe/archive/617b67c0ac5994840b22cc95bc7a9a5f5423bf29.tar.gz"
+  version "2.5.0a0"
+  version_scheme 1
+  sha256 "1e89af52c739c765de7a84c1e3cbfc6dadc6902d0775886c21aa269642772876"
   license "GPL-3.0-only"
 
   depends_on :macos
