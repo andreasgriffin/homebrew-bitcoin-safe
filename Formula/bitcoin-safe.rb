@@ -4,6 +4,7 @@ class BitcoinSafe < Formula
   # Replace these three values with the actual beta tag, version and archive hash.
   url "https://github.com/andreasgriffin/bitcoin-safe/archive/1e7286c62a01e4c561beff35eb0244d5cd5a1ac9.tar.gz"
   version "2.5.0-dev.20261209"
+  revision 1
   sha256 "dbd5d2429be76fe94d32165b4cbd2737044f5a2cea8aa48b66c07aa13ed8d262"
   license "GPL-3.0-only"
 
@@ -49,6 +50,8 @@ class BitcoinSafe < Formula
 
     (bin/"bitcoin-safe").write <<~SH
       #!/bin/sh
+      export PATH="#{venv}/bin:#{HOMEBREW_PREFIX}/bin:$PATH"
+      export BITCOIN_SAFE_INSTALL_METHOD=homebrew
       exec "#{venv}/bin/python" -I -m bitcoin_safe "$@"
     SH
     chmod 0755, bin/"bitcoin-safe"
