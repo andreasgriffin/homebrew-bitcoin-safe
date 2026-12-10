@@ -4,7 +4,7 @@ class BitcoinSafeNightly < Formula
   # Snapshot fields managed by scripts/sync_release.py --nightly.
   url "https://github.com/andreasgriffin/bitcoin-safe/archive/1e7286c62a01e4c561beff35eb0244d5cd5a1ac9.tar.gz"
   version "2.5.0-dev.0"
-  revision 1
+  revision 2
   sha256 "dbd5d2429be76fe94d32165b4cbd2737044f5a2cea8aa48b66c07aa13ed8d262"
   license "GPL-3.0-only"
 
@@ -51,6 +51,27 @@ class BitcoinSafeNightly < Formula
       system "poetry", "install", "--only", "main", "--no-interaction"
     end
 
+    # Delocate gives bundled wheel libraries synthetic /DLC/ IDs, while
+    # their actual dependency references use @loader_path. Homebrew otherwise
+    # expands these IDs to long opt paths that may exceed the Mach-O header.
+    # Keep a short, package-specific ID protected by preserve_rpath.
+    Dir.glob("#{venv}/lib/python3.12/site-packages/**/.dylibs/*.dylib", File::FNM_DOTMATCH).sort.each do |dylib|
+      next if File.symlink?(dylib)
+
+      ids = Utils.safe_popen_read("/usr/bin/otool", "-D", dylib).lines.map(&:strip).grep(%r{\A/DLC/}).uniq
+      next if ids.empty?
+      raise "Unexpected delocate IDs in #{dylib}: #{ids.inspect}" unless ids.one?
+
+      old_id = ids.first
+      relative_id = old_id.delete_prefix("/DLC/").sub("/.dylibs/", "/")
+      new_id = "@rpath/#{relative_id}"
+      raise "Cannot shorten delocate ID #{old_id}" unless new_id.bytesize <= old_id.bytesize
+
+      system "/usr/bin/install_name_tool", "-id", new_id, dylib
+      # Editing Mach-O load commands invalidates any existing signature.
+      system "/usr/bin/codesign", "--force", "--sign", "-", dylib
+    end
+
     (bin/"bitcoin-safe-nightly").write <<~SH
       #!/bin/sh
       export PATH="#{venv}/bin:#{HOMEBREW_PREFIX}/bin:$PATH"
@@ -84,6 +105,15 @@ class BitcoinSafeNightly < Formula
       import bdkpython, hwilib, pysequoia
       from PyQt6 import QtCore, QtWidgets, QtCharts
       check_qr_packaging()
+      import io
+      from PIL import Image, _imagingft
+      for fmt in ("PNG", "JPEG"):
+          buf = io.BytesIO()
+          Image.new("RGB", (2, 2)).save(buf, format=fmt)
+          buf.seek(0)
+          with Image.open(buf) as image:
+              image.load()
+              assert image.size == (2, 2)
     PYTHON
     assert_match "--network", shell_output("#{bin}/bitcoin-safe-nightly --help")
   end
