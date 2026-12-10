@@ -4,6 +4,7 @@ class BitcoinSafeNightly < Formula
   # Snapshot fields managed by scripts/sync_release.py --nightly.
   url "https://github.com/andreasgriffin/bitcoin-safe/archive/1e7286c62a01e4c561beff35eb0244d5cd5a1ac9.tar.gz"
   version "2.5.0-dev.0"
+  revision 1
   sha256 "dbd5d2429be76fe94d32165b4cbd2737044f5a2cea8aa48b66c07aa13ed8d262"
   license "GPL-3.0-only"
 
@@ -12,6 +13,9 @@ class BitcoinSafeNightly < Formula
   depends_on "python@3.12"
   depends_on "libusb"
   depends_on "gnupg"
+
+  # Keep wheel-provided @rpath install names; pysequoia has limited Mach-O header space.
+  preserve_rpath
 
   # Poetry retrieves locked dependencies from PyPI and GitHub at build time.
   allow_network_access! :build

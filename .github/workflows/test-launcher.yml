@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'Casks/**'
+      - 'Formula/bitcoin-safe.rb'
       - '.github/workflows/test-launcher.yml'
   workflow_dispatch:
 
@@ -26,7 +27,7 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: '1'
         run: |
-          set -euo pipefail
+          set -euxo pipefail
           brew tap andreasgriffin/bitcoin-safe
           brew trust andreasgriffin/bitcoin-safe
           tap_path="$(brew --repository andreasgriffin/bitcoin-safe)"
@@ -44,7 +45,8 @@ jobs:
           /usr/bin/plutil -lint "$app/Contents/Info.plist"
           test "$(/usr/bin/shasum -a 256 "$app/Contents/Resources/icon.icns" | cut -d ' ' -f 1)" = 'a466182f4470727d44c9ac87be1becc168f666f17970ead8622e4759eec4a89c'
           /bin/sh -n "$app/Contents/MacOS/bitcoin-safe"
-          "$app/Contents/MacOS/bitcoin-safe" --help | grep -q -- '--network'
+          "$app/Contents/MacOS/bitcoin-safe" --help > "$RUNNER_TEMP/bitcoin-safe-help.txt"
+          grep -q -- '--network' "$RUNNER_TEMP/bitcoin-safe-help.txt"
           brew test andreasgriffin/bitcoin-safe/bitcoin-safe
           brew uninstall --cask andreasgriffin/bitcoin-safe/bitcoin-safe-app
           test ! -e "$app"

@@ -5,6 +5,7 @@ class BitcoinSafe < Formula
   url "https://github.com/andreasgriffin/bitcoin-safe/archive/617b67c0ac5994840b22cc95bc7a9a5f5423bf29.tar.gz"
   version "2.5.0a0"
   version_scheme 1
+  revision 1
   sha256 "1e89af52c739c765de7a84c1e3cbfc6dadc6902d0775886c21aa269642772876"
   license "GPL-3.0-only"
 
@@ -13,6 +14,9 @@ class BitcoinSafe < Formula
   depends_on "python@3.12"
   depends_on "libusb"
   depends_on "gnupg"
+
+  # Keep wheel-provided @rpath install names; pysequoia has limited Mach-O header space.
+  preserve_rpath
 
   # Poetry retrieves locked dependencies from PyPI and GitHub at build time.
   allow_network_access! :build
