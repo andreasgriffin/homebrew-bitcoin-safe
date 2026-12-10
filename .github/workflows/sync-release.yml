@@ -81,3 +81,79 @@ jobs:
           git add Formula/bitcoin-safe.rb
           git commit -m 'Sync Bitcoin-Safe to current upstream release'
           git push origin HEAD:main
+
+  # Nightly discovery/testing is independent of whether a stable release exists
+  # or changes. Only the final publishing steps are serialized.
+  discover-nightly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      changed: ${{ steps.sync.outputs.changed }}
+      formula: ${{ steps.sync.outputs.formula }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Test synchronization logic
+        run: python3 -m unittest discover -s tests -v
+      - name: Find and prepare upstream main snapshot
+        id: sync
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/sync_release.py --nightly
+
+  test-nightly-macos:
+    needs: discover-nightly
+    if: needs.discover-nightly.outputs.changed == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - name: Test proposed nightly formula without write credentials
+        env:
+          FORMULA_BASE64: ${{ needs.discover-nightly.outputs.formula }}
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          set -euo pipefail
+          brew tap andreasgriffin/bitcoin-safe
+          formula_path="$(brew --repository andreasgriffin/bitcoin-safe)/Formula/bitcoin-safe-nightly.rb"
+          printf '%s' "$FORMULA_BASE64" | base64 -D > "$formula_path"
+          ruby -c "$formula_path"
+          brew install --build-from-source andreasgriffin/bitcoin-safe/bitcoin-safe-nightly
+          brew test andreasgriffin/bitcoin-safe/bitcoin-safe-nightly
+
+  publish-nightly:
+    # Wait for the stable publish job (even when skipped or failed), so both
+    # jobs never push to main simultaneously. A stable failure is not a nightly failure.
+    needs: [discover-nightly, test-nightly-macos, publish]
+    if: ${{ !cancelled() && needs.discover-nightly.result == 'success' && needs.discover-nightly.outputs.changed == 'true' && needs.test-nightly-macos.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Recheck main and publish the tested nightly formula
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORMULA_BASE64: ${{ needs.discover-nightly.outputs.formula }}
+        run: |
+          set -euo pipefail
+          # The stable publish may have advanced the tap since discovery.
+          # Allow only a stable-formula change, never other maintainer edits.
+          git merge-base --is-ancestor "$GITHUB_SHA" HEAD
+          git diff --quiet "$GITHUB_SHA" HEAD -- . ':(exclude)Formula/bitcoin-safe.rb'
+          python3 scripts/sync_release.py --nightly
+          printf '%s' "$FORMULA_BASE64" | base64 -d > "$RUNNER_TEMP/tested-nightly.rb"
+          cmp Formula/bitcoin-safe-nightly.rb "$RUNNER_TEMP/tested-nightly.rb"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add Formula/bitcoin-safe-nightly.rb
+          git commit -m 'Sync Bitcoin-Safe nightly to upstream main'
+          git push origin HEAD:main

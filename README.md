@@ -54,12 +54,59 @@ before upgrades or downgrades. Python installation is not Apple notarization. Ha
 permissions and wallet-format compatibility across upgrades and rollbacks require
 separate testing.
 
+## Nightly development builds
+
+To install the latest tested snapshot of the upstream `main` branch alongside the
+stable installation:
+
+```sh
+brew install andreasgriffin/bitcoin-safe/bitcoin-safe-nightly
+bitcoin-safe-nightly
+```
+
+Update or uninstall the nightly formula independently:
+
+```sh
+brew update
+brew upgrade andreasgriffin/bitcoin-safe/bitcoin-safe-nightly
+brew uninstall andreasgriffin/bitcoin-safe/bitcoin-safe-nightly
+```
+
+The existing graphical Cask still launches the stable formula. The nightly
+formula uses a different executable and keg, but Bitcoin-Safe itself uses the
+same wallet/configuration directories. Back up your wallets before testing;
+nightly builds may contain bugs or incompatible data migrations. Avoid running
+both versions against the same data simultaneously.
+
+The hourly **Sync Bitcoin-Safe release** workflow also checks `main` for nightly
+updates, independently of stable releases. It pins the full commit SHA and
+archive SHA-256, reads the source version, increments `revision` when the
+version is unchanged, and advances `version_scheme` conservatively for version
+changes/rollbacks. No new commit means no rebuild. Both macOS architecture
+smoke tests must pass before publishing a new nightly. If a test fails, `main`
+moves during testing, or a conflicting tap edit occurs, the previous nightly
+remains available and the next workflow run tries again. GitHub scheduling may
+be delayed. These are not full GUI or wallet tests.
+
+Maintainers can preview or prepare a nightly update locally (Python 3.11+):
+
+```sh
+python3 scripts/sync_release.py --nightly --dry-run
+python3 scripts/sync_release.py --nightly
+git diff -- Formula/bitcoin-safe-nightly.rb
+```
+
+Keep the install/test recipes in both formulas in sync when making packaging
+changes. The version/source fields are maintained separately. The nightly
+launcher additionally exports `BITCOIN_SAFE_HOMEBREW_FORMULA` with its fully
+qualified formula name for package-aware update instructions.
+
 ## Automatic release synchronization
 
 The **Sync Bitcoin-Safe release** workflow checks hourly (minute 17 UTC; GitHub can
 delay scheduled runs) and can be triggered manually from Actions. It requires GitHub
 Actions to be enabled and the repository's rules to permit the workflow's `GITHUB_TOKEN`
-to push to `main`. No PAT or external secret is needed. The workflow only writes the formula.
+to push to `main`. No PAT or external secret is needed. The stable and nightly jobs only write their respective formulas.
 
 - Minimum supported stable release: **2.5.0**.
 - Follow only the upstream GitHub **Latest** stable release, even if its version is lower

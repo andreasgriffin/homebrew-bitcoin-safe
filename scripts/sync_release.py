@@ -16,6 +16,7 @@ from urllib.request import Request, urlopen
 UPSTREAM = "andreasgriffin/bitcoin-safe"
 MINIMUM = (2, 5, 0)  # Older releases use ZBar.
 FORMULA = Path("Formula/bitcoin-safe.rb")
+NIGHTLY_FORMULA = Path("Formula/bitcoin-safe-nightly.rb")
 VERSION = re.compile(r"v?(\d+)\.(\d+)\.(\d+)(?:[-.]?(?:alpha|beta|rc|a|b|dev)[.-]?\d+)?", re.I)
 
 
@@ -190,6 +191,27 @@ def sync_commit(commit_hash):
     return old, new
 
 
+def sync_nightly():
+    """Pin the latest upstream main commit independently of the stable channel."""
+    commit = api("commits/main")["sha"]
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise ValueError("GitHub returned an unexpected main commit SHA")
+    url = f"https://github.com/{UPSTREAM}/archive/{commit}.tar.gz"
+    old = NIGHTLY_FORMULA.read_text()
+    if field(old, "url") == url:
+        print(f"Nightly already tracks {commit}; nothing to do.")
+        return old, old
+    checksum, source_version = archive_info(url, read_version=True)
+    version = manual_version(source_version)
+    new = update_manual_formula(old, version, url, checksum)
+    print(f"Selected nightly main commit {commit} (upstream version {source_version})")
+    print(f"Formula version: {field(old, 'version')} -> {version}")
+    for name in ("revision", "version_scheme"):
+        print(f"{name}: {integer_field(old, name)} -> {integer_field(new, name)}")
+    print(f"SHA-256: {checksum}")
+    return old, new
+
+
 def sync():
     old = FORMULA.read_text()
     release = select_release()
@@ -214,19 +236,27 @@ def sync():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--commit", metavar="SHA", help="Select an upstream commit manually (Python 3.11+)")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--commit", metavar="SHA", help="Select an upstream commit manually (Python 3.11+)")
+    mode.add_argument("--nightly", action="store_true", help="Track upstream main in the separate nightly formula (Python 3.11+)")
     parser.add_argument("--dry-run", action="store_true", help="Preview changes without writing files or CI outputs")
     args = parser.parse_args()
-    old, new = sync_commit(args.commit) if args.commit else sync()
+    formula_path = NIGHTLY_FORMULA if args.nightly else FORMULA
+    if args.nightly:
+        old, new = sync_nightly()
+    elif args.commit:
+        old, new = sync_commit(args.commit)
+    else:
+        old, new = sync()
     changed = old != new
     if args.dry_run:
         import difflib
         print("".join(difflib.unified_diff(old.splitlines(True), new.splitlines(True),
-                                         fromfile=str(FORMULA), tofile=str(FORMULA))), end="")
+                                         fromfile=str(formula_path), tofile=str(formula_path))), end="")
         print(f"Dry run: would change formula: {changed}")
         return
     if changed:
-        FORMULA.write_text(new)
+        formula_path.write_text(new)
     print(f"Formula changed: {changed}")
     if args.commit:
         return  # Manual mode never emits stable workflow outputs.
