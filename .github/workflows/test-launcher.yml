@@ -34,8 +34,15 @@ jobs:
             python_bin="$(brew --prefix)/bin"
             for name in 2to3-3.12 idle3.12 pip3.12 pydoc3.12 python3.12 python3.12-config; do
               link="$python_bin/$name"
-              if [[ -L "$link" && "$(readlink "$link")" == "/Library/Frameworks/Python.framework/Versions/3.12/bin/$name" ]]; then
-                rm -- "$link"
+              if [[ -L "$link" ]]; then
+                # readlink returns the raw target, which may be relative on the runner.
+                target="$(readlink "$link")"
+                case "$target" in
+                  "/Library/Frameworks/Python.framework/Versions/3.12/bin/$name"|"../../../Library/Frameworks/Python.framework/Versions/3.12/bin/$name")
+                    echo "Removing conflicting Python symlink: $link -> $target"
+                    sudo -n rm -- "$link"
+                    ;;
+                esac
               fi
             done
           fi
