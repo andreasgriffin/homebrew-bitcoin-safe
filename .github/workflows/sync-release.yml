@@ -47,6 +47,17 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE: '1'
         run: |
           set -euo pipefail
+          # GitHub's Intel image has python.org symlinks that conflict with Homebrew's Python.
+          # Remove only the six known links to the preinstalled Python 3.12 framework.
+          if [[ "$(uname -m)" == x86_64 ]]; then
+            python_bin="$(brew --prefix)/bin"
+            for name in 2to3-3.12 idle3.12 pip3.12 pydoc3.12 python3.12 python3.12-config; do
+              link="$python_bin/$name"
+              if [[ -L "$link" && "$(readlink "$link")" == "/Library/Frameworks/Python.framework/Versions/3.12/bin/$name" ]]; then
+                rm -- "$link"
+              fi
+            done
+          fi
           brew tap andreasgriffin/bitcoin-safe
           brew trust andreasgriffin/bitcoin-safe
           formula_path="$(brew --repository andreasgriffin/bitcoin-safe)/Formula/bitcoin-safe.rb"
@@ -119,6 +130,17 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE: '1'
         run: |
           set -euo pipefail
+          # GitHub's Intel image has python.org symlinks that conflict with Homebrew's Python.
+          # Remove only the six known links to the preinstalled Python 3.12 framework.
+          if [[ "$(uname -m)" == x86_64 ]]; then
+            python_bin="$(brew --prefix)/bin"
+            for name in 2to3-3.12 idle3.12 pip3.12 pydoc3.12 python3.12 python3.12-config; do
+              link="$python_bin/$name"
+              if [[ -L "$link" && "$(readlink "$link")" == "/Library/Frameworks/Python.framework/Versions/3.12/bin/$name" ]]; then
+                rm -- "$link"
+              fi
+            done
+          fi
           brew tap andreasgriffin/bitcoin-safe
           brew trust andreasgriffin/bitcoin-safe
           formula_path="$(brew --repository andreasgriffin/bitcoin-safe)/Formula/bitcoin-safe-nightly.rb"
