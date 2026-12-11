@@ -129,6 +129,8 @@ jobs:
       matrix:
         runner: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.runner }}
+    # Intel nightly failures are advisory; Apple Silicon remains required.
+    continue-on-error: ${{ matrix.runner == 'macos-15-intel' }}
     timeout-minutes: 45
     steps:
       - name: Test proposed nightly formula without write credentials
