@@ -62,8 +62,59 @@ prepare_tap() {
   ruby -c "${tap_path}/Casks/bitcoin-safe-app.rb"
 }
 
+test_gui_startup() {
+  local app gui_home gui_log gui_output gui_pid attempt
+  app="${1:?usage: test_gui_startup <app-path>}"
+  gui_home="${RUNNER_TEMP:?}/BitcoinSafeGuiHome"
+  gui_log="${gui_home}/Library/Application Support/bitcoin_safe/bitcoin_safe.log"
+  gui_output="${RUNNER_TEMP}/bitcoin-safe-gui-startup.txt"
+
+  # Use an isolated HOME so the smoke test cannot read or modify real wallet data.
+  mkdir -p "${gui_home}/Library/Application Support/bitcoin_safe"
+  rm -f "${gui_log}" "${gui_output}"
+
+  echo "Launching the Homebrew app and waiting for mainwindow showevent..."
+  HOME="${gui_home}" BITCOIN_SAFE_QR_PACKAGING_CHECK=1 \
+    "${app}/Contents/MacOS/bitcoin-safe" >"${gui_output}" 2>&1 &
+  gui_pid=$!
+
+  for attempt in {1..60}; do
+    if grep -q "mainwindow showevent" "${gui_log}" 2>/dev/null; then
+      if ! grep -q "zxingcpp could be loaded successfully and decoded a QR code" "${gui_log}"; then
+        echo "The GUI opened, but the QR packaging check did not complete." >&2
+        cat "${gui_output}" >&2 || true
+        cat "${gui_log}" >&2 || true
+        kill "${gui_pid}" 2>/dev/null || true
+        wait "${gui_pid}" 2>/dev/null || true
+        return 1
+      fi
+
+      echo "Found mainwindow showevent and successful QR packaging check."
+      kill "${gui_pid}" 2>/dev/null || true
+      wait "${gui_pid}" 2>/dev/null || true
+      return 0
+    fi
+
+    if ! kill -0 "${gui_pid}" 2>/dev/null; then
+      echo "Bitcoin-Safe exited before mainwindow showevent was logged." >&2
+      cat "${gui_output}" >&2 || true
+      cat "${gui_log}" >&2 || true
+      wait "${gui_pid}" 2>/dev/null || true
+      return 1
+    fi
+    sleep 1
+  done
+
+  echo "Timed out waiting 60 seconds for mainwindow showevent." >&2
+  cat "${gui_output}" >&2 || true
+  cat "${gui_log}" >&2 || true
+  kill "${gui_pid}" 2>/dev/null || true
+  wait "${gui_pid}" 2>/dev/null || true
+  return 1
+}
+
 test_launcher() {
-  local appdir app expected_sha actual_sha
+  local appdir app expected_sha actual_sha sha_output
   appdir="${RUNNER_TEMP:?}/BitcoinSafeApps"
   mkdir -p "${appdir}"
   # The cask must install the source formula as a dependency on a clean runner.
@@ -75,12 +126,14 @@ test_launcher() {
   # Keep the icon checksum in the cask as the single source of truth.
   expected_sha="$(sed -nE 's/^  sha256 "([0-9a-f]{64})"$/\1/p' "${repo_root}/Casks/bitcoin-safe-app.rb")"
   test "${#expected_sha}" -eq 64
-  actual_sha="$(/usr/bin/shasum -a 256 "${app}/Contents/Resources/icon.icns" | cut -d ' ' -f 1)"
+  sha_output="$(/usr/bin/shasum -a 256 "${app}/Contents/Resources/icon.icns")"
+  actual_sha="${sha_output%% *}"
   test "${actual_sha}" = "${expected_sha}"
   /bin/sh -n "${app}/Contents/MacOS/bitcoin-safe"
   "${app}/Contents/MacOS/bitcoin-safe" --help >"${RUNNER_TEMP}/bitcoin-safe-help.txt"
   grep -q -- '--network' "${RUNNER_TEMP}/bitcoin-safe-help.txt"
   brew test "${stable}"
+  test_gui_startup "${app}"
   # Explicitly test removing only the launcher, not unused dependencies.
   HOMEBREW_NO_AUTOREMOVE=1 brew uninstall --cask "${cask}"
   test ! -e "${app}"

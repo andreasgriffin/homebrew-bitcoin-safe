@@ -67,6 +67,20 @@ jobs:
         if: matrix.runner == 'macos-15'
         continue-on-error: true
         run: brew audit --formula andreasgriffin/bitcoin-safe/bitcoin-safe andreasgriffin/bitcoin-safe/bitcoin-safe-main
+      - name: Diagnose formula linkage (advisory)
+        if: matrix.runner == 'macos-15'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          report="${RUNNER_TEMP}/bitcoin-safe-linkage-reverse.txt"
+          brew linkage --reverse \
+            andreasgriffin/bitcoin-safe/bitcoin-safe \
+            andreasgriffin/bitcoin-safe/bitcoin-safe-main > "${report}"
+          if ! grep -E -B 1 -A 3 \
+            'libpq\.5\.dylib|libmimerapi\.dylib|libiodbc\.2\.dylib|cv2/\.dylibs/(libb2|libtheoradec|libtheoraenc)' \
+            "${report}"; then
+            echo "No references to the currently reported libraries were found."
+          fi
       - name: Homebrew cask audit (advisory)
         if: matrix.runner == 'macos-15'
         continue-on-error: true
