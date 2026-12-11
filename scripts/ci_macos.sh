@@ -11,24 +11,26 @@ cask="${tap}/bitcoin-safe-app"
 
 prepare_tap() {
   # GitHub's Intel image has python.org symlinks that conflict with Homebrew's Python.
-  # Remove only the six known links to the preinstalled Python 3.12 framework.
+  # Remove only known versioned links to the preinstalled Python framework.
   local arch
   arch="$(uname -m)"
   if [[ "${arch}" == x86_64 ]]; then
-    local python_bin name link target
+    local python_bin version name link target
     python_bin="$(brew --prefix)/bin"
-    for name in 2to3-3.12 idle3.12 pip3.12 pydoc3.12 python3.12 python3.12-config; do
-      link="${python_bin}/${name}"
-      if [[ -L "${link}" ]]; then
-        target="$(readlink "${link}")"
-        case "${target}" in
-          "/Library/Frameworks/Python.framework/Versions/3.12/bin/${name}" | "../../../Library/Frameworks/Python.framework/Versions/3.12/bin/${name}")
-            echo "Removing conflicting Python symlink: ${link} -> ${target}"
-            sudo -n rm -- "${link}"
-            ;;
-          *) ;;
-        esac
-      fi
+    for version in 3.12 3.14 3.15; do
+      for name in "2to3-${version}" "idle${version}" "pip${version}" "pydoc${version}" "python${version}" "python${version}-config"; do
+        link="${python_bin}/${name}"
+        if [[ -L "${link}" ]]; then
+          target="$(readlink "${link}")"
+          case "${target}" in
+            "/Library/Frameworks/Python.framework/Versions/${version}/bin/${name}" | "../../../Library/Frameworks/Python.framework/Versions/${version}/bin/${name}")
+              echo "Removing conflicting Python symlink: ${link} -> ${target}"
+              sudo -n rm -- "${link}"
+              ;;
+            *) ;;
+          esac
+        fi
+      done
     done
   fi
 
