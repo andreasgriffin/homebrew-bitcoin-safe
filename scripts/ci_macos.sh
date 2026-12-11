@@ -12,7 +12,9 @@ cask="${tap}/bitcoin-safe-app"
 prepare_tap() {
   # GitHub's Intel image has python.org symlinks that conflict with Homebrew's Python.
   # Remove only the six known links to the preinstalled Python 3.12 framework.
-  if [[ "$(uname -m)" == x86_64 ]]; then
+  local arch
+  arch="$(uname -m)"
+  if [[ "${arch}" == x86_64 ]]; then
     local python_bin name link target
     python_bin="$(brew --prefix)/bin"
     for name in 2to3-3.12 idle3.12 pip3.12 pydoc3.12 python3.12 python3.12-config; do
@@ -49,7 +51,7 @@ prepare_tap() {
 }
 
 test_launcher() {
-  local appdir app expected_sha
+  local appdir app expected_sha actual_sha
   appdir="${RUNNER_TEMP:?}/BitcoinSafeApps"
   mkdir -p "${appdir}"
   # The cask must install the source formula as a dependency on a clean runner.
@@ -61,7 +63,8 @@ test_launcher() {
   # Keep the icon checksum in the cask as the single source of truth.
   expected_sha="$(sed -nE 's/^  sha256 "([0-9a-f]{64})"$/\1/p' "${repo_root}/Casks/bitcoin-safe-app.rb")"
   test "${#expected_sha}" -eq 64
-  test "$(/usr/bin/shasum -a 256 "${app}/Contents/Resources/icon.icns" | cut -d ' ' -f 1)" = "${expected_sha}"
+  actual_sha="$(/usr/bin/shasum -a 256 "${app}/Contents/Resources/icon.icns" | cut -d ' ' -f 1)"
+  test "${actual_sha}" = "${expected_sha}"
   /bin/sh -n "${app}/Contents/MacOS/bitcoin-safe"
   "${app}/Contents/MacOS/bitcoin-safe" --help >"${RUNNER_TEMP}/bitcoin-safe-help.txt"
   grep -q -- '--network' "${RUNNER_TEMP}/bitcoin-safe-help.txt"

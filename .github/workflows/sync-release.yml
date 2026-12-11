@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '17 * * * *'
   workflow_dispatch:
+    inputs:
+      force_nightly:
+        description: "Force main formula revision bump even if upstream main is unchanged"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -99,9 +104,12 @@ jobs:
         id: sync
         env:
           GH_TOKEN: ${{ github.token }}
+          FORCE_NIGHTLY: ${{ github.event_name == 'workflow_dispatch' && inputs.force_nightly }}
         run: |
           set -euo pipefail
-          python3 scripts/sync_release.py --nightly
+          args=(--nightly)
+          if [[ "$FORCE_NIGHTLY" == true ]]; then args+=(--force); fi
+          python3 scripts/sync_release.py "${args[@]}"
           # Manual dispatch also tests the installed recipe when upstream main has not changed.
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] && ! grep -q '^formula=' "$GITHUB_OUTPUT"; then
             printf 'formula=%s\n' "$(base64 -w0 Formula/bitcoin-safe-main.rb)" >> "$GITHUB_OUTPUT"
@@ -149,13 +157,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           FORMULA_BASE64: ${{ needs.discover-nightly.outputs.formula }}
+          FORCE_NIGHTLY: ${{ github.event_name == 'workflow_dispatch' && inputs.force_nightly }}
         run: |
           set -euo pipefail
           # The stable publish may have advanced the tap since discovery.
           # Allow only a stable-formula change, never other maintainer edits.
           git merge-base --is-ancestor "$GITHUB_SHA" HEAD
           git diff --quiet "$GITHUB_SHA" HEAD -- . ':(exclude)Formula/bitcoin-safe.rb'
-          python3 scripts/sync_release.py --nightly
+          args=(--nightly)
+          if [[ "$FORCE_NIGHTLY" == true ]]; then args+=(--force); fi
+          python3 scripts/sync_release.py "${args[@]}"
           printf '%s' "$FORMULA_BASE64" | base64 -d > "$RUNNER_TEMP/tested-nightly.rb"
           cmp Formula/bitcoin-safe-main.rb "$RUNNER_TEMP/tested-nightly.rb"
           git config user.name 'github-actions[bot]'

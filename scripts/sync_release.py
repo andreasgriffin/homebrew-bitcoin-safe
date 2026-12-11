@@ -113,9 +113,9 @@ def manual_version(source_version):
     return version
 
 
-def update_manual_formula(old, version, url, checksum):
+def update_manual_formula(old, version, url, checksum, *, force=False):
     previous = field(old, "version")
-    if (previous, field(old, "url"), field(old, "sha256")) == (version, url, checksum):
+    if not force and (previous, field(old, "url"), field(old, "sha256")) == (version, url, checksum):
         return old
     epoch = integer_field(old, "version_scheme")
     if previous == version:
@@ -193,19 +193,25 @@ def sync_commit(commit_hash):
     return old, new
 
 
-def sync_nightly():
+def sync_nightly(*, force=False):
     """Pin the latest upstream main commit independently of the stable channel."""
     commit = api("commits/main")["sha"]
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise ValueError("GitHub returned an unexpected main commit SHA")
     url = f"https://github.com/{UPSTREAM}/archive/{commit}.tar.gz"
     old = NIGHTLY_FORMULA.read_text()
-    if field(old, "url") == url:
+    same_commit = field(old, "url") == url
+    if same_commit and not force:
         print(f"Nightly already tracks {commit}; nothing to do.")
         return old, old
     checksum, source_version = archive_info(url, read_version=True)
     version = manual_version(source_version)
-    new = update_manual_formula(old, version, url, checksum)
+    if same_commit:
+        # A forced rebuild must not silently replace an already pinned archive.
+        if (field(old, "version"), field(old, "sha256")) != (version, checksum):
+            raise ValueError("Pinned main archive version/checksum changed; investigate before rebuilding")
+        print("Forcing a rebuild of the current main snapshot.")
+    new = update_manual_formula(old, version, url, checksum, force=force)
     print(f"Selected nightly main commit {commit} (upstream version {source_version})")
     print(f"Formula version: {field(old, 'version')} -> {version}")
     for name in ("revision", "version_scheme"):
@@ -242,10 +248,13 @@ def main():
     mode.add_argument("--commit", metavar="SHA", help="Select an upstream commit manually (Python 3.11+)")
     mode.add_argument("--nightly", action="store_true", help="Track upstream main in the separate nightly formula (Python 3.11+)")
     parser.add_argument("--dry-run", action="store_true", help="Preview changes without writing files or CI outputs")
+    parser.add_argument("--force", action="store_true", help="Rebuild the current main snapshot even if the commit is unchanged (requires --nightly)")
     args = parser.parse_args()
+    if args.force and not args.nightly:
+        parser.error("--force requires --nightly")
     formula_path = NIGHTLY_FORMULA if args.nightly else FORMULA
     if args.nightly:
-        old, new = sync_nightly()
+        old, new = sync_nightly(force=args.force)
     elif args.commit:
         old, new = sync_commit(args.commit)
     else:

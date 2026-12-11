@@ -89,6 +89,10 @@ archive SHA-256, reads the source version, increments `revision` when the
 version is unchanged, and advances `version_scheme` conservatively for version
 changes/rollbacks. No new commit means no scheduled rebuild. Manually running
 the workflow also tests the current main-branch formula if there is no new commit.
+To force a new Homebrew revision even when upstream main is unchanged, select
+**Run workflow** in Actions and enable `force_nightly`. The pinned archive is
+rechecked and the revision is published only after the existing required tests
+pass. The stable channel and hourly synchronization behavior are unchanged.
 Apple Silicon smoke tests must pass before publishing a new snapshot; Intel
 nightly tests are advisory. If a required test fails, `main` moves during testing,
 or a conflicting tap edit occurs, the previous snapshot remains available and
@@ -99,6 +103,8 @@ Maintainers can preview or prepare a nightly update locally (Python 3.11+):
 
 ```sh
 python3 scripts/sync_release.py --nightly --dry-run
+# Preview a forced rebuild of the main formula:
+python3 scripts/sync_release.py --nightly --force --dry-run
 python3 scripts/sync_release.py --nightly
 git diff -- Formula/bitcoin-safe-main.rb
 ```
