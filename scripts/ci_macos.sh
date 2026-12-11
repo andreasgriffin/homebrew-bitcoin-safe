@@ -110,7 +110,44 @@ test_launcher() {
   local appdir app expected_sha actual_sha sha_output
   appdir="${RUNNER_TEMP:?}/BitcoinSafeApps"
   mkdir -p "${appdir}"
-  # The cask must install the source formula as a dependency on a clean runner.
+  if [[ "$(uname -m)" == "x86_64" ]]; then
+    # Homebrew no longer publishes bottles for Intel macOS. Avoid compiling
+    # its large dependency tree just to obtain the build-time Poetry CLI.
+    # Use runner-provided Python and install the matching Poetry version from
+    # PyPI. The arm64 job still tests the full Homebrew dependency install.
+    local python_framework python_opt poetry_python poetry_version poetry_venv
+    python_framework="/Library/Frameworks/Python.framework/Versions/3.12"
+    python_opt="$(brew --prefix)/opt/python@3.12"
+    if [[ ! -x "${python_framework}/bin/python3.12" ]]; then
+      echo "Runner-provided Python 3.12 is missing: ${python_framework}" >&2
+      return 1
+    fi
+    if [[ ! -x "${python_opt}/bin/python3.12" ]]; then
+      rm -rf "${python_opt}"
+      ln -s "${python_framework}" "${python_opt}"
+    fi
+
+    # Match the current Homebrew Poetry formula's Python runtime.
+    poetry_python="/Library/Frameworks/Python.framework/Versions/3.14/bin/python3.14"
+    if [[ ! -x "${poetry_python}" ]]; then
+      echo "Runner-provided Python 3.14 is missing: ${poetry_python}" >&2
+      return 1
+    fi
+    poetry_version="$(brew info --json=v2 --formula poetry | ruby -rjson -e 'puts JSON.parse(STDIN.read).fetch("formulae").first.fetch("versions").fetch("stable")')"
+    poetry_venv="${RUNNER_TEMP}/bitcoin-safe-ci-poetry"
+    rm -rf "${poetry_venv}"
+    "${poetry_python}" -m venv "${poetry_venv}"
+    "${poetry_venv}/bin/python" -m pip install \
+      --disable-pip-version-check --only-binary=:all: "poetry==${poetry_version}"
+    ln -sfn "${poetry_venv}/bin/poetry" "$(brew --prefix)/bin/poetry"
+
+    # The formula install method needs Python 3.12 and Poetry. Runtime tools
+    # are supplied by the runner; arm64 validates the complete dependency set.
+    brew install --ignore-dependencies "${stable}"
+  fi
+
+  # On arm64, the cask installs the formula normally. On Intel it is already
+  # installed above, so this only installs the launcher cask.
   brew install --cask --appdir="${appdir}" "${cask}"
   brew list --versions "${stable}"
   app="${appdir}/Bitcoin Safe (Homebrew).app"
@@ -125,7 +162,22 @@ test_launcher() {
   /bin/sh -n "${app}/Contents/MacOS/bitcoin-safe"
   "${app}/Contents/MacOS/bitcoin-safe" --help >"${RUNNER_TEMP}/bitcoin-safe-help.txt"
   grep -q -- '--network' "${RUNNER_TEMP}/bitcoin-safe-help.txt"
-  brew test "${stable}"
+  if [[ "$(uname -m)" == "x86_64" ]]; then
+    # brew test refuses to run when ignored dependencies are absent. Run the
+    # formula's test body directly; arm64 runs the normal Homebrew test.
+    local formula_prefix formula_python
+    formula_prefix="$(brew --prefix "${stable}")"
+    formula_python="${formula_prefix}/libexec/venv/bin/python"
+    "${formula_python}" -I -m pip check
+    "${formula_python}" -I -c '
+from bitcoin_safe.dynamic_lib_load import check_qr_packaging
+import bdkpython, hwilib, pysequoia
+from PyQt6 import QtCore, QtWidgets, QtCharts
+check_qr_packaging()
+'
+  else
+    brew test "${stable}"
+  fi
   test_gui_startup "${app}"
   # Explicitly test removing only the launcher, not unused dependencies.
   HOMEBREW_NO_AUTOREMOVE=1 brew uninstall --cask "${cask}"
