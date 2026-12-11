@@ -18,7 +18,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate:
+    uses: ./.github/workflows/validate.yml
+
   discover:
+    needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -28,8 +32,6 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: Test synchronization logic
-        run: python3 -m unittest discover -s tests -v
       - name: Find and prepare the current release
         id: sync
         env:
@@ -89,6 +91,7 @@ jobs:
   # Nightly discovery/testing is independent of whether a stable release exists
   # or changes. Only the final publishing steps are serialized.
   discover-nightly:
+    needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -98,8 +101,6 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: Test synchronization logic
-        run: python3 -m unittest discover -s tests -v
       - name: Find and prepare upstream main snapshot
         id: sync
         env:

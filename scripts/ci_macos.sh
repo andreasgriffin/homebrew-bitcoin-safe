@@ -105,7 +105,7 @@ test_gui_startup() {
     sleep 1
   done
 
-  echo "Timed out waiting 60 seconds for mainwindow showevent." >&2
+  echo "Timed out after ${attempt} seconds waiting for mainwindow showevent." >&2
   cat "${gui_output}" >&2 || true
   cat "${gui_log}" >&2 || true
   kill "${gui_pid}" 2>/dev/null || true

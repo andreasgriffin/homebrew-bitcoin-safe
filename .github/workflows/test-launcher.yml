@@ -14,20 +14,7 @@ permissions:
 jobs:
   static-checks:
     name: Static checks
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          persist-credentials: false
-      - name: Test synchronization and formula consistency
-        run: python3 -m unittest discover -s tests -v
-      - name: Check Ruby and shell syntax
-        run: |
-          ruby -c Formula/bitcoin-safe.rb
-          ruby -c Formula/bitcoin-safe-main.rb
-          ruby -c Casks/bitcoin-safe-app.rb
-          bash -n scripts/ci_macos.sh
+    uses: ./.github/workflows/validate.yml
 
   test-launcher:
     name: macOS installation (${{ matrix.runner }})
