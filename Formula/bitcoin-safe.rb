@@ -4,16 +4,16 @@ class BitcoinSafe < Formula
   # Release fields managed by scripts/sync_release.py; initial development snapshot.
   url "https://github.com/andreasgriffin/bitcoin-safe/archive/617b67c0ac5994840b22cc95bc7a9a5f5423bf29.tar.gz"
   version "2.5.0a0"
-  version_scheme 1
-  revision 1
   sha256 "1e89af52c739c765de7a84c1e3cbfc6dadc6902d0775886c21aa269642772876"
   license "GPL-3.0-only"
+  revision 1
+  version_scheme 1
 
-  depends_on :macos
   depends_on "poetry" => :build
-  depends_on "python@3.12"
-  depends_on "libusb"
   depends_on "gnupg"
+  depends_on "libusb"
+  depends_on :macos
+  depends_on "python@3.12"
 
   # Keep wheel-provided @rpath install names; pysequoia has limited Mach-O header space.
   preserve_rpath
@@ -25,7 +25,7 @@ class BitcoinSafe < Formula
     # Keep the source tree and the editable root package at a permanent keg path.
     project = libexec/"app"
     project.install Dir.glob("*", File::FNM_DOTMATCH).reject { |p| [".", "..", ".git"].include?(p) }
-    python = Formula["python@3.12"].opt_bin/"python3.12"
+    python = formula_opt_bin("python@3.12")/"python3.12"
     venv = libexec/"venv"
     system python, "-m", "venv", venv
 
@@ -47,7 +47,7 @@ class BitcoinSafe < Formula
 
       system "poetry", "check", "--lock"
       actual_venv = Utils.safe_popen_read("poetry", "env", "info", "--path").strip
-      raise "Unexpected Poetry environment: #{actual_venv}" unless Pathname(actual_venv).realpath == venv.realpath
+      raise "Unexpected Poetry environment: #{actual_venv}" if Pathname(actual_venv).realpath != venv.realpath
 
       system "poetry", "install", "--only", "main", "--no-interaction"
     end

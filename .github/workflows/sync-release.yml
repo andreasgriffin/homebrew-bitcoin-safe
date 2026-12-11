@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '17 * * * *'
   workflow_dispatch:
+    inputs:
+      force_nightly:
+        description: "Force main formula revision bump even if upstream main is unchanged"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -13,7 +18,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate:
+    uses: ./.github/workflows/validate.yml
+
   discover:
+    needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -23,8 +32,6 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: Test synchronization logic
-        run: python3 -m unittest discover -s tests -v
       - name: Find and prepare the current release
         id: sync
         env:
@@ -84,6 +91,7 @@ jobs:
   # Nightly discovery/testing is independent of whether a stable release exists
   # or changes. Only the final publishing steps are serialized.
   discover-nightly:
+    needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -93,15 +101,16 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: Test synchronization logic
-        run: python3 -m unittest discover -s tests -v
       - name: Find and prepare upstream main snapshot
         id: sync
         env:
           GH_TOKEN: ${{ github.token }}
+          FORCE_NIGHTLY: ${{ github.event_name == 'workflow_dispatch' && inputs.force_nightly }}
         run: |
           set -euo pipefail
-          python3 scripts/sync_release.py --nightly
+          args=(--nightly)
+          if [[ "$FORCE_NIGHTLY" == true ]]; then args+=(--force); fi
+          python3 scripts/sync_release.py "${args[@]}"
           # Manual dispatch also tests the installed recipe when upstream main has not changed.
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] && ! grep -q '^formula=' "$GITHUB_OUTPUT"; then
             printf 'formula=%s\n' "$(base64 -w0 Formula/bitcoin-safe-main.rb)" >> "$GITHUB_OUTPUT"
@@ -149,13 +158,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           FORMULA_BASE64: ${{ needs.discover-nightly.outputs.formula }}
+          FORCE_NIGHTLY: ${{ github.event_name == 'workflow_dispatch' && inputs.force_nightly }}
         run: |
           set -euo pipefail
           # The stable publish may have advanced the tap since discovery.
           # Allow only a stable-formula change, never other maintainer edits.
           git merge-base --is-ancestor "$GITHUB_SHA" HEAD
           git diff --quiet "$GITHUB_SHA" HEAD -- . ':(exclude)Formula/bitcoin-safe.rb'
-          python3 scripts/sync_release.py --nightly
+          args=(--nightly)
+          if [[ "$FORCE_NIGHTLY" == true ]]; then args+=(--force); fi
+          python3 scripts/sync_release.py "${args[@]}"
           printf '%s' "$FORMULA_BASE64" | base64 -d > "$RUNNER_TEMP/tested-nightly.rb"
           cmp Formula/bitcoin-safe-main.rb "$RUNNER_TEMP/tested-nightly.rb"
           git config user.name 'github-actions[bot]'

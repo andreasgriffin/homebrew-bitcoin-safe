@@ -89,6 +89,10 @@ archive SHA-256, reads the source version, increments `revision` when the
 version is unchanged, and advances `version_scheme` conservatively for version
 changes/rollbacks. No new commit means no scheduled rebuild. Manually running
 the workflow also tests the current main-branch formula if there is no new commit.
+To force a new Homebrew revision even when upstream main is unchanged, select
+**Run workflow** in Actions and enable `force_nightly`. The pinned archive is
+rechecked and the revision is published only after the existing required tests
+pass. The stable channel and hourly synchronization behavior are unchanged.
 Apple Silicon smoke tests must pass before publishing a new snapshot; Intel
 nightly tests are advisory. If a required test fails, `main` moves during testing,
 or a conflicting tap edit occurs, the previous snapshot remains available and
@@ -99,6 +103,8 @@ Maintainers can preview or prepare a nightly update locally (Python 3.11+):
 
 ```sh
 python3 scripts/sync_release.py --nightly --dry-run
+# Preview a forced rebuild of the main formula:
+python3 scripts/sync_release.py --nightly --force --dry-run
 python3 scripts/sync_release.py --nightly
 git diff -- Formula/bitcoin-safe-main.rb
 ```
@@ -164,7 +170,13 @@ required for PR merges:
 Both macOS jobs require the stable Cask installation, formula smoke tests,
 launcher checks and launcher removal to pass. The main-branch formula smoke test
 is required on Apple Silicon and advisory on Intel, matching release synchronization.
-Homebrew style and audit are advisory until the custom tap's baseline is clean.
+Homebrew recipe and workflow style, ShellCheck and shell formatting are required
+on Apple Silicon. Shell formatting uses explicit shfmt options (without
+`--block-next-line`, whose function-brace behavior differs between shfmt versions).
+To format shell scripts locally, run
+`shfmt --write --language-dialect bash --indent 2 --case-indent scripts/*.sh`.
+Formula and cask audits remain advisory. The cask audit excludes only `sha256_no_check_if_unversioned` because
+the icon URL is pinned to an upstream commit; its SHA-256 verification is retained.
 
 The macOS checks share `scripts/ci_macos.sh` with the release synchronization
 workflow. They test the recipes from the workflow checkout, including any
