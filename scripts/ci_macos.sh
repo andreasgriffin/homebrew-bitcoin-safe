@@ -5,77 +5,87 @@ export HOMEBREW_NO_AUTO_UPDATE=1
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 tap=andreasgriffin/bitcoin-safe
-stable="$tap/bitcoin-safe"
-nightly="$tap/bitcoin-safe-main"
-cask="$tap/bitcoin-safe-app"
+stable="${tap}/bitcoin-safe"
+nightly="${tap}/bitcoin-safe-main"
+cask="${tap}/bitcoin-safe-app"
 
 prepare_tap() {
   # GitHub's Intel image has python.org symlinks that conflict with Homebrew's Python.
   # Remove only the six known links to the preinstalled Python 3.12 framework.
-  if [[ "$(uname -m)" == x86_64 ]]; then
+  if [[ "$(uname -m)" == x86_64 ]]
+  then
     local python_bin name link target
     python_bin="$(brew --prefix)/bin"
-    for name in 2to3-3.12 idle3.12 pip3.12 pydoc3.12 python3.12 python3.12-config; do
-      link="$python_bin/$name"
-      if [[ -L "$link" ]]; then
-        target="$(readlink "$link")"
-        case "$target" in
-          "/Library/Frameworks/Python.framework/Versions/3.12/bin/$name"|"../../../Library/Frameworks/Python.framework/Versions/3.12/bin/$name")
-            echo "Removing conflicting Python symlink: $link -> $target"
-            sudo -n rm -- "$link"
+    for name in 2to3-3.12 idle3.12 pip3.12 pydoc3.12 python3.12 python3.12-config
+    do
+      link="${python_bin}/${name}"
+      if [[ -L "${link}" ]]
+      then
+        target="$(readlink "${link}")"
+        case "${target}" in
+          "/Library/Frameworks/Python.framework/Versions/3.12/bin/${name}" | "../../../Library/Frameworks/Python.framework/Versions/3.12/bin/${name}")
+            echo "Removing conflicting Python symlink: ${link} -> ${target}"
+            sudo -n rm -- "${link}"
             ;;
+          *) ;;
         esac
       fi
     done
   fi
 
-  brew tap "$tap"
+  brew tap "${tap}"
   local tap_path
-  tap_path="$(brew --repository "$tap")"
+  tap_path="$(brew --repository "${tap}")"
   # Test the workflow checkout, including any proposed release formula written
   # there by the discovery job, rather than the remote tap's current recipes.
-  mkdir -p "$tap_path/Formula" "$tap_path/Casks"
-  cp "$repo_root/Formula/bitcoin-safe.rb" "$tap_path/Formula/bitcoin-safe.rb"
-  cp "$repo_root/Formula/bitcoin-safe-main.rb" "$tap_path/Formula/bitcoin-safe-main.rb"
-  cp "$repo_root/Casks/bitcoin-safe-app.rb" "$tap_path/Casks/bitcoin-safe-app.rb"
-  brew trust --tap "$tap"
-  ruby -c "$tap_path/Formula/bitcoin-safe.rb"
-  ruby -c "$tap_path/Formula/bitcoin-safe-main.rb"
-  ruby -c "$tap_path/Casks/bitcoin-safe-app.rb"
+  mkdir -p "${tap_path}/Formula" "${tap_path}/Casks" "${tap_path}/scripts" "${tap_path}/.github/workflows"
+  cp "${repo_root}/Formula/bitcoin-safe.rb" "${tap_path}/Formula/bitcoin-safe.rb"
+  cp "${repo_root}/Formula/bitcoin-safe-main.rb" "${tap_path}/Formula/bitcoin-safe-main.rb"
+  cp "${repo_root}/Casks/bitcoin-safe-app.rb" "${tap_path}/Casks/bitcoin-safe-app.rb"
+  # brew style scans the installed tap, not the workflow checkout.
+  cp "${repo_root}/scripts/ci_macos.sh" "${tap_path}/scripts/ci_macos.sh"
+  cp "${repo_root}/.github/workflows/"*.yml "${tap_path}/.github/workflows/"
+  brew trust --tap "${tap}"
+  ruby -c "${tap_path}/Formula/bitcoin-safe.rb"
+  ruby -c "${tap_path}/Formula/bitcoin-safe-main.rb"
+  ruby -c "${tap_path}/Casks/bitcoin-safe-app.rb"
 }
 
 test_launcher() {
   local appdir app expected_sha
   appdir="${RUNNER_TEMP:?}/BitcoinSafeApps"
-  mkdir -p "$appdir"
+  mkdir -p "${appdir}"
   # The cask must install the source formula as a dependency on a clean runner.
-  brew install --cask --appdir="$appdir" "$cask"
-  brew list --versions "$stable"
-  app="$appdir/Bitcoin Safe (Homebrew).app"
-  test -x "$app/Contents/MacOS/bitcoin-safe"
-  /usr/bin/plutil -lint "$app/Contents/Info.plist"
+  brew install --cask --appdir="${appdir}" "${cask}"
+  brew list --versions "${stable}"
+  app="${appdir}/Bitcoin Safe (Homebrew).app"
+  test -x "${app}/Contents/MacOS/bitcoin-safe"
+  /usr/bin/plutil -lint "${app}/Contents/Info.plist"
   # Keep the icon checksum in the cask as the single source of truth.
-  expected_sha="$(sed -nE 's/^  sha256 "([0-9a-f]{64})"$/\1/p' "$repo_root/Casks/bitcoin-safe-app.rb")"
+  expected_sha="$(sed -nE 's/^  sha256 "([0-9a-f]{64})"$/\1/p' "${repo_root}/Casks/bitcoin-safe-app.rb")"
   test "${#expected_sha}" -eq 64
-  test "$(/usr/bin/shasum -a 256 "$app/Contents/Resources/icon.icns" | cut -d ' ' -f 1)" = "$expected_sha"
-  /bin/sh -n "$app/Contents/MacOS/bitcoin-safe"
-  "$app/Contents/MacOS/bitcoin-safe" --help > "$RUNNER_TEMP/bitcoin-safe-help.txt"
-  grep -q -- '--network' "$RUNNER_TEMP/bitcoin-safe-help.txt"
-  brew test "$stable"
+  test "$(/usr/bin/shasum -a 256 "${app}/Contents/Resources/icon.icns" | cut -d ' ' -f 1)" = "${expected_sha}"
+  /bin/sh -n "${app}/Contents/MacOS/bitcoin-safe"
+  "${app}/Contents/MacOS/bitcoin-safe" --help >"${RUNNER_TEMP}/bitcoin-safe-help.txt"
+  grep -q -- '--network' "${RUNNER_TEMP}/bitcoin-safe-help.txt"
+  brew test "${stable}"
   # Explicitly test removing only the launcher, not unused dependencies.
-  HOMEBREW_NO_AUTOREMOVE=1 brew uninstall --cask "$cask"
-  test ! -e "$app"
-  brew list --versions "$stable"
+  HOMEBREW_NO_AUTOREMOVE=1 brew uninstall --cask "${cask}"
+  test ! -e "${app}"
+  brew list --versions "${stable}"
 }
 
 test_main() {
-  brew install --build-from-source "$nightly"
-  brew test "$nightly"
+  brew install --build-from-source "${nightly}"
+  brew test "${nightly}"
 }
 
 case "${1:-}" in
   setup) prepare_tap ;;
   launcher) test_launcher ;;
   main) test_main ;;
-  *) echo "Usage: $0 {setup|launcher|main}" >&2; exit 2 ;;
+  *)
+    echo "Usage: ${0} {setup|launcher|main}" >&2
+    exit 2
+    ;;
 esac
