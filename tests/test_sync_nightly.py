@@ -19,7 +19,7 @@ CHECKSUM = 'c' * 64
 
 
 def formula(version='2.5.0-dev.0', revision=0, epoch=0, url=OLD_URL):
-    return ('class BitcoinSafeNightly < Formula\n'
+    return ('class BitcoinSafeMain < Formula\n'
             f'  url "{url}"\n'
             f'  version "{version}"\n'
             + (f'  version_scheme {epoch}\n' if epoch else '')
@@ -44,11 +44,17 @@ def source_archive(version):
     return payload.getvalue()
 
 
+class MainFormulaPathTests(unittest.TestCase):
+    def test_main_formula_path_and_class(self):
+        self.assertEqual(sync.NIGHTLY_FORMULA, Path("Formula/bitcoin-safe-main.rb"))
+        self.assertTrue(sync.NIGHTLY_FORMULA.read_text().startswith("class BitcoinSafeMain < Formula\n"))
+
+
 class NightlyTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.nightly = Path(directory.name) / 'bitcoin-safe-nightly.rb'
+        self.nightly = Path(directory.name) / 'bitcoin-safe-main.rb'
         self.stable = Path(directory.name) / 'bitcoin-safe.rb'
         self.stable.write_text('unchanged stable formula\n')
         self.nightly.write_text(formula())

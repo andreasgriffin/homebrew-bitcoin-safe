@@ -16,7 +16,7 @@ from urllib.request import Request, urlopen
 UPSTREAM = "andreasgriffin/bitcoin-safe"
 MINIMUM = (2, 5, 0)  # Older releases use ZBar.
 FORMULA = Path("Formula/bitcoin-safe.rb")
-NIGHTLY_FORMULA = Path("Formula/bitcoin-safe-nightly.rb")
+NIGHTLY_FORMULA = Path("Formula/bitcoin-safe-main.rb")
 VERSION = re.compile(r"v?(\d+)\.(\d+)\.(\d+)(?:[-.]?(?:alpha|beta|rc|a|b|dev)[.-]?\d+)?", re.I)
 
 

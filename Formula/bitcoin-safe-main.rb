@@ -1,4 +1,4 @@
-class BitcoinSafeNightly < Formula
+class BitcoinSafeMain < Formula
   desc "Development snapshot of Bitcoin Safe from the upstream main branch"
   homepage "https://bitcoin-safe.org/"
   # Snapshot fields managed by scripts/sync_release.py --nightly.
@@ -51,24 +51,24 @@ class BitcoinSafeNightly < Formula
       system "poetry", "install", "--only", "main", "--no-interaction"
     end
 
-    (bin/"bitcoin-safe-nightly").write <<~SH
+    (bin/"bitcoin-safe-main").write <<~SH
       #!/bin/sh
       export PATH="#{venv}/bin:#{HOMEBREW_PREFIX}/bin:$PATH"
       export BITCOIN_SAFE_INSTALL_METHOD=homebrew
-      export BITCOIN_SAFE_HOMEBREW_FORMULA=andreasgriffin/bitcoin-safe/bitcoin-safe-nightly
+      export BITCOIN_SAFE_HOMEBREW_FORMULA=andreasgriffin/bitcoin-safe/bitcoin-safe-main
       exec "#{venv}/bin/python" -I -m bitcoin_safe "$@"
     SH
-    chmod 0755, bin/"bitcoin-safe-nightly"
+    chmod 0755, bin/"bitcoin-safe-main"
   end
 
   def caveats
     <<~EOS
       Start the development version:
-        bitcoin-safe-nightly
+        bitcoin-safe-main
 
       Update it:
         brew update
-        brew upgrade andreasgriffin/bitcoin-safe/bitcoin-safe-nightly
+        brew upgrade andreasgriffin/bitcoin-safe/bitcoin-safe-main
 
       Nightly builds may be unstable and use the same wallet/configuration data
       as the stable version. Back up your wallets before testing. Do not run
@@ -85,6 +85,6 @@ class BitcoinSafeNightly < Formula
       from PyQt6 import QtCore, QtWidgets, QtCharts
       check_qr_packaging()
     PYTHON
-    assert_match "--network", shell_output("#{bin}/bitcoin-safe-nightly --help")
+    assert_match "--network", shell_output("#{bin}/bitcoin-safe-main --help")
   end
 end

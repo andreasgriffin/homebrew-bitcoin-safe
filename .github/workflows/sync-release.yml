@@ -119,11 +119,17 @@ jobs:
         id: sync
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/sync_release.py --nightly
+        run: |
+          set -euo pipefail
+          python3 scripts/sync_release.py --nightly
+          # Manual dispatch also tests the installed recipe when upstream main has not changed.
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] && ! grep -q '^formula=' "$GITHUB_OUTPUT"; then
+            printf 'formula=%s\n' "$(base64 -w0 Formula/bitcoin-safe-main.rb)" >> "$GITHUB_OUTPUT"
+          fi
 
   test-nightly-macos:
     needs: discover-nightly
-    if: needs.discover-nightly.outputs.changed == 'true'
+    if: needs.discover-nightly.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
@@ -159,11 +165,11 @@ jobs:
           fi
           brew tap andreasgriffin/bitcoin-safe
           brew trust andreasgriffin/bitcoin-safe
-          formula_path="$(brew --repository andreasgriffin/bitcoin-safe)/Formula/bitcoin-safe-nightly.rb"
+          formula_path="$(brew --repository andreasgriffin/bitcoin-safe)/Formula/bitcoin-safe-main.rb"
           printf '%s' "$FORMULA_BASE64" | base64 -D > "$formula_path"
           ruby -c "$formula_path"
-          brew install --build-from-source andreasgriffin/bitcoin-safe/bitcoin-safe-nightly
-          brew test andreasgriffin/bitcoin-safe/bitcoin-safe-nightly
+          brew install --build-from-source andreasgriffin/bitcoin-safe/bitcoin-safe-main
+          brew test andreasgriffin/bitcoin-safe/bitcoin-safe-main
 
   publish-nightly:
     # Wait for the stable publish job (even when skipped or failed), so both
@@ -191,9 +197,9 @@ jobs:
           git diff --quiet "$GITHUB_SHA" HEAD -- . ':(exclude)Formula/bitcoin-safe.rb'
           python3 scripts/sync_release.py --nightly
           printf '%s' "$FORMULA_BASE64" | base64 -d > "$RUNNER_TEMP/tested-nightly.rb"
-          cmp Formula/bitcoin-safe-nightly.rb "$RUNNER_TEMP/tested-nightly.rb"
+          cmp Formula/bitcoin-safe-main.rb "$RUNNER_TEMP/tested-nightly.rb"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add Formula/bitcoin-safe-nightly.rb
+          git add Formula/bitcoin-safe-main.rb
           git commit -m 'Sync Bitcoin-Safe nightly to upstream main'
           git push origin HEAD:main
