@@ -35,8 +35,10 @@ jobs:
       - name: Install Cask and test stable formula and launcher
         run: bash scripts/ci_macos.sh launcher
       - name: Install and test main-branch formula
-        # Match the release sync policy: Intel development tests are advisory.
-        continue-on-error: ${{ matrix.runner == 'macos-15-intel' }}
+        # Avoid a second full source build on Intel. The stable formula is
+        # still tested on both architectures; nightly is tested on Apple Silicon
+        # here and by the release-sync workflow.
+        if: matrix.runner == 'macos-15'
         run: bash scripts/ci_macos.sh main
       - name: Homebrew recipe and workflow style
         if: matrix.runner == 'macos-15'
