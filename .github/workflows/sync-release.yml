@@ -41,37 +41,17 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
-      - name: Test proposed formula without write credentials
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install and test proposed stable formula and launcher without write credentials
         env:
           FORMULA_BASE64: ${{ needs.discover.outputs.formula }}
-          HOMEBREW_NO_AUTO_UPDATE: '1'
         run: |
           set -euo pipefail
-          # GitHub's Intel image has python.org symlinks that conflict with Homebrew's Python.
-          # Remove only the six known links to the preinstalled Python 3.12 framework.
-          if [[ "$(uname -m)" == x86_64 ]]; then
-            python_bin="$(brew --prefix)/bin"
-            for name in 2to3-3.12 idle3.12 pip3.12 pydoc3.12 python3.12 python3.12-config; do
-              link="$python_bin/$name"
-              if [[ -L "$link" ]]; then
-                # readlink returns the raw target, which may be relative on the runner.
-                target="$(readlink "$link")"
-                case "$target" in
-                  "/Library/Frameworks/Python.framework/Versions/3.12/bin/$name"|"../../../Library/Frameworks/Python.framework/Versions/3.12/bin/$name")
-                    echo "Removing conflicting Python symlink: $link -> $target"
-                    sudo -n rm -- "$link"
-                    ;;
-                esac
-              fi
-            done
-          fi
-          brew tap andreasgriffin/bitcoin-safe
-          brew trust andreasgriffin/bitcoin-safe
-          formula_path="$(brew --repository andreasgriffin/bitcoin-safe)/Formula/bitcoin-safe.rb"
-          printf '%s' "$FORMULA_BASE64" | base64 -D > "$formula_path"
-          ruby -c "$formula_path"
-          brew install --build-from-source andreasgriffin/bitcoin-safe/bitcoin-safe
-          brew test andreasgriffin/bitcoin-safe/bitcoin-safe
+          printf '%s' "$FORMULA_BASE64" | base64 -D > Formula/bitcoin-safe.rb
+          bash scripts/ci_macos.sh setup
+          bash scripts/ci_macos.sh launcher
 
   publish:
     needs: [discover, test-macos]
@@ -139,37 +119,17 @@ jobs:
     continue-on-error: ${{ matrix.runner == 'macos-15-intel' }}
     timeout-minutes: 45
     steps:
-      - name: Test proposed nightly formula without write credentials
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install and test proposed main-branch formula without write credentials
         env:
           FORMULA_BASE64: ${{ needs.discover-nightly.outputs.formula }}
-          HOMEBREW_NO_AUTO_UPDATE: '1'
         run: |
           set -euo pipefail
-          # GitHub's Intel image has python.org symlinks that conflict with Homebrew's Python.
-          # Remove only the six known links to the preinstalled Python 3.12 framework.
-          if [[ "$(uname -m)" == x86_64 ]]; then
-            python_bin="$(brew --prefix)/bin"
-            for name in 2to3-3.12 idle3.12 pip3.12 pydoc3.12 python3.12 python3.12-config; do
-              link="$python_bin/$name"
-              if [[ -L "$link" ]]; then
-                # readlink returns the raw target, which may be relative on the runner.
-                target="$(readlink "$link")"
-                case "$target" in
-                  "/Library/Frameworks/Python.framework/Versions/3.12/bin/$name"|"../../../Library/Frameworks/Python.framework/Versions/3.12/bin/$name")
-                    echo "Removing conflicting Python symlink: $link -> $target"
-                    sudo -n rm -- "$link"
-                    ;;
-                esac
-              fi
-            done
-          fi
-          brew tap andreasgriffin/bitcoin-safe
-          brew trust andreasgriffin/bitcoin-safe
-          formula_path="$(brew --repository andreasgriffin/bitcoin-safe)/Formula/bitcoin-safe-main.rb"
-          printf '%s' "$FORMULA_BASE64" | base64 -D > "$formula_path"
-          ruby -c "$formula_path"
-          brew install --build-from-source andreasgriffin/bitcoin-safe/bitcoin-safe-main
-          brew test andreasgriffin/bitcoin-safe/bitcoin-safe-main
+          printf '%s' "$FORMULA_BASE64" | base64 -D > Formula/bitcoin-safe-main.rb
+          bash scripts/ci_macos.sh setup
+          bash scripts/ci_macos.sh main
 
   publish-nightly:
     # Wait for the stable publish job (even when skipped or failed), so both
