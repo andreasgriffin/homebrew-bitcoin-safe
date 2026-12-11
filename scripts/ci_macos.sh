@@ -9,19 +9,15 @@ stable="${tap}/bitcoin-safe"
 nightly="${tap}/bitcoin-safe-main"
 cask="${tap}/bitcoin-safe-app"
 
-prepare_tap()
-{
+prepare_tap() {
   # GitHub's Intel image has python.org symlinks that conflict with Homebrew's Python.
   # Remove only the six known links to the preinstalled Python 3.12 framework.
-  if [[ "$(uname -m)" == x86_64 ]]
-  then
+  if [[ "$(uname -m)" == x86_64 ]]; then
     local python_bin name link target
     python_bin="$(brew --prefix)/bin"
-    for name in 2to3-3.12 idle3.12 pip3.12 pydoc3.12 python3.12 python3.12-config
-    do
+    for name in 2to3-3.12 idle3.12 pip3.12 pydoc3.12 python3.12 python3.12-config; do
       link="${python_bin}/${name}"
-      if [[ -L "${link}" ]]
-      then
+      if [[ -L "${link}" ]]; then
         target="$(readlink "${link}")"
         case "${target}" in
           "/Library/Frameworks/Python.framework/Versions/3.12/bin/${name}" | "../../../Library/Frameworks/Python.framework/Versions/3.12/bin/${name}")
@@ -52,8 +48,7 @@ prepare_tap()
   ruby -c "${tap_path}/Casks/bitcoin-safe-app.rb"
 }
 
-test_launcher()
-{
+test_launcher() {
   local appdir app expected_sha
   appdir="${RUNNER_TEMP:?}/BitcoinSafeApps"
   mkdir -p "${appdir}"
@@ -77,8 +72,7 @@ test_launcher()
   brew list --versions "${stable}"
 }
 
-test_main()
-{
+test_main() {
   brew install --build-from-source "${nightly}"
   brew test "${nightly}"
 }

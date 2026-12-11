@@ -51,9 +51,18 @@ jobs:
         # Match the release sync policy: Intel development tests are advisory.
         continue-on-error: ${{ matrix.runner == 'macos-15-intel' }}
         run: bash scripts/ci_macos.sh main
-      - name: Homebrew style
+      - name: Homebrew recipe and workflow style
         if: matrix.runner == 'macos-15'
-        run: brew style andreasgriffin/bitcoin-safe
+        run: |
+          tap_path="$(brew --repository andreasgriffin/bitcoin-safe)"
+          brew style "${tap_path}/Formula/"*.rb "${tap_path}/Casks/"*.rb "${tap_path}/.github/workflows/"*.yml
+      - name: Shell lint and formatting
+        if: matrix.runner == 'macos-15'
+        run: |
+          brew install shellcheck shfmt
+          shellcheck --shell=bash --enable=all scripts/*.sh
+          # Avoid --block-next-line: shfmt 3.14 and 3.15 disagree on function braces.
+          shfmt --diff --language-dialect bash --indent 2 --case-indent scripts/*.sh
       - name: Homebrew formula audit (advisory)
         if: matrix.runner == 'macos-15'
         continue-on-error: true
