@@ -77,9 +77,11 @@ def rewrite_formula(old, version, url, checksum, epoch, revision=0):
         field(new, name)
         new = re.sub(rf'^  {name} "[^"\n]+"$', lambda _: f'  {name} "{value}"', new, count=1, flags=re.M)
     new = re.sub(r'^  (?:version_scheme|revision) \d+\n', '', new, flags=re.M)
-    extra = (f"  version_scheme {epoch}\n" if epoch else "") + (f"  revision {revision}\n" if revision else "")
+    # Homebrew orders these after sha256 and license, with revision first.
+    extra = (f"  revision {revision}\n" if revision else "") + (f"  version_scheme {epoch}\n" if epoch else "")
     if extra:
-        new = re.sub(r'^(  version "[^"\n]+"\n)', lambda m: m.group(1) + extra, new, count=1, flags=re.M)
+        anchor = "license" if re.search(r"^  license ", new, re.M) else "sha256"
+        new = re.sub(rf"^(  {anchor} [^\n]+\n)", lambda m: m.group(1) + extra, new, count=1, flags=re.M)
     return new
 
 

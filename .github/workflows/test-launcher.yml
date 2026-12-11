@@ -51,9 +51,8 @@ jobs:
         # Match the release sync policy: Intel development tests are advisory.
         continue-on-error: ${{ matrix.runner == 'macos-15-intel' }}
         run: bash scripts/ci_macos.sh main
-      - name: Homebrew style (advisory)
+      - name: Homebrew style
         if: matrix.runner == 'macos-15'
-        continue-on-error: true
         run: brew style andreasgriffin/bitcoin-safe
       - name: Homebrew formula audit (advisory)
         if: matrix.runner == 'macos-15'
@@ -62,4 +61,6 @@ jobs:
       - name: Homebrew cask audit (advisory)
         if: matrix.runner == 'macos-15'
         continue-on-error: true
-        run: brew audit --cask andreasgriffin/bitcoin-safe/bitcoin-safe-app
+        # The icon URL is commit-pinned, so retain its verified SHA-256.
+        # Skip only the audit that mistakes this URL for a mutable download.
+        run: brew audit --cask --except=sha256_no_check_if_unversioned andreasgriffin/bitcoin-safe/bitcoin-safe-app

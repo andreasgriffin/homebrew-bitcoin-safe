@@ -11,6 +11,7 @@ cask "bitcoin-safe-app" do
   homepage "https://bitcoin-safe.org/"
 
   depends_on formula: "andreasgriffin/bitcoin-safe/bitcoin-safe"
+  depends_on :macos
   container type: :naked
 
   # A distinct name avoids colliding with the standalone DMG installation.

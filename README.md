@@ -164,7 +164,9 @@ required for PR merges:
 Both macOS jobs require the stable Cask installation, formula smoke tests,
 launcher checks and launcher removal to pass. The main-branch formula smoke test
 is required on Apple Silicon and advisory on Intel, matching release synchronization.
-Homebrew style and audit are advisory until the custom tap's baseline is clean.
+Homebrew style is required on Apple Silicon. Formula and cask audits remain
+advisory. The cask audit excludes only `sha256_no_check_if_unversioned` because
+the icon URL is pinned to an upstream commit; its SHA-256 verification is retained.
 
 The macOS checks share `scripts/ci_macos.sh` with the release synchronization
 workflow. They test the recipes from the workflow checkout, including any
