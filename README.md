@@ -35,7 +35,7 @@ brew uninstall --cask andreasgriffin/bitcoin-safe/bitcoin-safe-app
 brew uninstall andreasgriffin/bitcoin-safe/bitcoin-safe
 ```
 
-Neither recipe deletes wallet data. The launcher uses the existing `icon.icns` from a fixed upstream commit with a verified SHA-256; Homebrew builds the small shell-based app bundle locally. No new release assets or quarantine-removal steps are required. macOS may request permission for features such as camera or Bluetooth access. The **Test Bitcoin-Safe launcher** workflow checks install, icon, command forwarding and uninstall on ARM and Intel; it does not test the graphical interface or device permissions.
+Neither recipe deletes wallet data. The launcher uses the existing `icon.icns` from a fixed upstream commit with a verified SHA-256; Homebrew builds the small shell-based app bundle locally. No new release assets or quarantine-removal steps are required. macOS may request permission for features such as camera or Bluetooth access. The **Validate Bitcoin-Safe tap** workflow checks install, icon, command forwarding and uninstall on ARM and Intel; it does not test the graphical interface or device permissions.
 
 ## Terminal-only installation
 
@@ -104,7 +104,7 @@ git diff -- Formula/bitcoin-safe-main.rb
 ```
 
 Keep the install/test recipes in both formulas in sync when making packaging
-changes. The version/source fields are maintained separately. The nightly
+changes. A unit test enforces this consistency. The version/source fields are maintained separately. The nightly
 launcher additionally exports `BITCOIN_SAFE_HOMEBREW_FORMULA` with its fully
 qualified formula name for package-aware update instructions.
 
@@ -126,7 +126,8 @@ to push to `main`. No PAT or external secret is needed. The stable and nightly j
 - Resolve tags to commit SHAs, download source archives and calculate SHA-256. No PyPI
   publication or additional release artifacts are needed. Same-version retags are rejected
   rather than silently replacing a release; publish a new version instead.
-- Run the formula's installation and smoke tests on macOS ARM64 and Intel before pushing.
+- Install the proposed stable formula through the Cask, run formula smoke tests,
+  and check the launcher and its uninstall on macOS ARM64 and Intel before pushing.
   If either fails, leave the previous formula in place. If the upstream selection or tap
   changes during testing, abort the push and retry on the next run. This is not a full
   wallet or GUI test, and failed tests can delay a rollback.
@@ -149,3 +150,29 @@ job. The macOS test job has read-only permissions.
 
 References: https://docs.github.com/en/rest/releases/releases#get-the-latest-release and
 https://docs.brew.sh/Formula-Cookbook (version schemes).
+
+## Pull request validation
+
+**Validate Bitcoin-Safe tap** runs on every PR targeting `main`, pushes to `main`,
+merge-queue checks and manual dispatch. The following job checks should be
+required for PR merges:
+
+- `Static checks`
+- `macOS installation (macos-15)`
+- `macOS installation (macos-15-intel)`
+
+Both macOS jobs require the stable Cask installation, formula smoke tests,
+launcher checks and launcher removal to pass. The main-branch formula smoke test
+is required on Apple Silicon and advisory on Intel, matching release synchronization.
+Homebrew style and audit are advisory until the custom tap's baseline is clean.
+
+The macOS checks share `scripts/ci_macos.sh` with the release synchronization
+workflow. They test the recipes from the workflow checkout, including any
+proposed release formula, with read-only permissions and no persisted checkout
+credentials.
+
+Do not enforce the scheduled sync jobs as required PR checks. Note that requiring
+PRs or successful checks on `main` also affects direct pushes: the existing
+release publisher uses `GITHUB_TOKEN` and must be permitted to push by the
+repository's rules. If it cannot be narrowly exempted, change the publisher to
+use PRs or a dedicated, authorized GitHub App before enforcing those rules.
