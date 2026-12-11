@@ -107,17 +107,19 @@ test_gui_startup() {
 }
 
 test_launcher() {
-  local appdir app expected_sha actual_sha sha_output
+  local appdir app expected_sha actual_sha sha_output arch brew_prefix
   appdir="${RUNNER_TEMP:?}/BitcoinSafeApps"
   mkdir -p "${appdir}"
-  if [[ "$(uname -m)" == "x86_64" ]]; then
+  arch="$(uname -m)"
+  brew_prefix="$(brew --prefix)"
+  if [[ "${arch}" == "x86_64" ]]; then
     # Homebrew no longer publishes bottles for Intel macOS. Avoid compiling
     # its large dependency tree just to obtain the build-time Poetry CLI.
     # Use runner-provided Python and install the matching Poetry version from
     # PyPI. The arm64 job still tests the full Homebrew dependency install.
     local python_framework python_opt poetry_python poetry_version poetry_venv
     python_framework="/Library/Frameworks/Python.framework/Versions/3.12"
-    python_opt="$(brew --prefix)/opt/python@3.12"
+    python_opt="${brew_prefix}/opt/python@3.12"
     if [[ ! -x "${python_framework}/bin/python3.12" ]]; then
       echo "Runner-provided Python 3.12 is missing: ${python_framework}" >&2
       return 1
@@ -133,13 +135,18 @@ test_launcher() {
       echo "Runner-provided Python 3.14 is missing: ${poetry_python}" >&2
       return 1
     fi
-    poetry_version="$(brew info --json=v2 --formula poetry | ruby -rjson -e 'puts JSON.parse(STDIN.read).fetch("formulae").first.fetch("versions").fetch("stable")')"
+    # Intel's cached `brew info` returned Poetry 2.4.1, while the arm64 job
+    # uses the newer Homebrew bottle. Read the current official formula API.
+    poetry_version="$(
+      curl --fail --silent --show-error https://formulae.brew.sh/api/formula/poetry.json |
+        ruby -rjson -e 'puts JSON.parse(STDIN.read).fetch("versions").fetch("stable")'
+    )"
     poetry_venv="${RUNNER_TEMP}/bitcoin-safe-ci-poetry"
     rm -rf "${poetry_venv}"
     "${poetry_python}" -m venv "${poetry_venv}"
     "${poetry_venv}/bin/python" -m pip install \
       --disable-pip-version-check --only-binary=:all: "poetry==${poetry_version}"
-    ln -sfn "${poetry_venv}/bin/poetry" "$(brew --prefix)/bin/poetry"
+    ln -sfn "${poetry_venv}/bin/poetry" "${brew_prefix}/bin/poetry"
 
     # The formula install method needs Python 3.12 and Poetry. Runtime tools
     # are supplied by the runner; arm64 validates the complete dependency set.
@@ -162,7 +169,7 @@ test_launcher() {
   /bin/sh -n "${app}/Contents/MacOS/bitcoin-safe"
   "${app}/Contents/MacOS/bitcoin-safe" --help >"${RUNNER_TEMP}/bitcoin-safe-help.txt"
   grep -q -- '--network' "${RUNNER_TEMP}/bitcoin-safe-help.txt"
-  if [[ "$(uname -m)" == "x86_64" ]]; then
+  if [[ "${arch}" == "x86_64" ]]; then
     # brew test refuses to run when ignored dependencies are absent. Run the
     # formula's test body directly; arm64 runs the normal Homebrew test.
     local formula_prefix formula_python
