@@ -32,6 +32,16 @@ prepare_tap() {
         fi
       done
     done
+
+    # Poetry currently depends on CMake only to build rapidfuzz. The Intel
+    # GitHub runner already has a usable CMake installation, but Homebrew
+    # otherwise upgrades it and compiles the newer version from source on
+    # this Tier 3 runner. Pin only the runner-provided copy for this job.
+    if [[ "${GITHUB_ACTIONS:-}" == "true" ]] && brew list --versions cmake >/dev/null 2>&1; then
+      echo "Keeping the preinstalled CMake version on the Intel GitHub runner:"
+      brew list --versions cmake
+      brew pin cmake
+    fi
   fi
 
   brew tap "${tap}"
