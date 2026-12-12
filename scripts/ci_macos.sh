@@ -113,45 +113,66 @@ remove_ci_link() {
   fi
 }
 
+# Call from a subshell so the Python link is removed after all tests, even on failure.
+install_intel_formula() {
+  # Use the runner's Python if Homebrew Python is absent. Keep this
+  # link through the remaining tests because the app venv needs it.
+  local brew_prefix
+  brew_prefix="$(brew --prefix)"
+  # The EXIT trap needs these values after this helper returns.
+  python_framework="/Library/Frameworks/Python.framework/Versions/3.12"
+  python_opt="${brew_prefix}/opt/python@3.12"
+  if [[ ! -x "${python_opt}/bin/python3.12" ]]; then
+    if [[ -e "${python_opt}" || -L "${python_opt}" || ! -x "${python_framework}/bin/python3.12" ]]; then
+      echo "Cannot safely provide Python 3.12 at ${python_opt}" >&2
+      return 1
+    fi
+    ln -s "${python_framework}" "${python_opt}"
+    trap 'remove_ci_link "${python_opt}" "${python_framework}"' EXIT
+  fi
+
+  (
+    # Pin the wheel-based CLI independently of Homebrew's latest version.
+    local poetry_keg poetry_opt
+    poetry_opt="${brew_prefix}/opt/poetry"
+    if [[ -e "${poetry_opt}" || -L "${poetry_opt}" ]]; then
+      echo "Refusing to overwrite ${poetry_opt}" >&2
+      exit 1
+    fi
+    poetry_keg="$(mktemp -d "${brew_prefix}/Cellar/poetry-ci.XXXXXXXX")"
+    trap 'remove_ci_link "${poetry_opt}" "${poetry_keg}"; rm -rf "${poetry_keg}"' EXIT
+    "${python_opt}/bin/python3.12" -m venv "${poetry_keg}"
+    time "${poetry_keg}/bin/python" -m pip install --disable-pip-version-check --only-binary=:all: "poetry==2.5.3"
+    ln -s "${poetry_keg}" "${poetry_opt}"
+    "${poetry_opt}/bin/poetry" --version
+
+    # This Intel smoke test deliberately skips Homebrew dependency builds.
+    time brew install --ignore-dependencies "${1}"
+  )
+}
+
+test_intel_formula() {
+  # brew test refuses to run when ignored dependencies are absent. Run the
+  # formula's test body directly; arm64 runs the normal Homebrew test.
+  local formula_prefix formula_python
+  formula_prefix="$(brew --prefix "${1}")"
+  formula_python="${formula_prefix}/libexec/venv/bin/python"
+  "${formula_python}" -I -m pip check
+  "${formula_python}" -I -c '
+from bitcoin_safe.dynamic_lib_load import check_qr_packaging
+import bdkpython, hwilib, pysequoia
+from PyQt6 import QtCore, QtWidgets, QtCharts
+check_qr_packaging()
+'
+}
+
 test_launcher() (
-  local appdir app expected_sha actual_sha sha_output arch brew_prefix
+  local appdir app expected_sha actual_sha sha_output arch
   appdir="${RUNNER_TEMP:?}/BitcoinSafeApps"
   mkdir -p "${appdir}"
   arch="$(uname -m)"
   if [[ "${arch}" == "x86_64" ]]; then
-    # Use the runner's Python if Homebrew Python is absent. Keep this
-    # link through the launcher tests because the app venv needs it.
-    brew_prefix="$(brew --prefix)"
-    local python_framework python_opt
-    python_framework="/Library/Frameworks/Python.framework/Versions/3.12"
-    python_opt="${brew_prefix}/opt/python@3.12"
-    if [[ ! -x "${python_opt}/bin/python3.12" ]]; then
-      if [[ -e "${python_opt}" || -L "${python_opt}" || ! -x "${python_framework}/bin/python3.12" ]]; then
-        echo "Cannot safely provide Python 3.12 at ${python_opt}" >&2
-        return 1
-      fi
-      ln -s "${python_framework}" "${python_opt}"
-      trap 'remove_ci_link "${python_opt}" "${python_framework}"' EXIT
-    fi
-
-    (
-      # Pin the wheel-based CLI independently of Homebrew's latest version.
-      local poetry_keg poetry_opt
-      poetry_opt="${brew_prefix}/opt/poetry"
-      if [[ -e "${poetry_opt}" || -L "${poetry_opt}" ]]; then
-        echo "Refusing to overwrite ${poetry_opt}" >&2
-        exit 1
-      fi
-      poetry_keg="$(mktemp -d "${brew_prefix}/Cellar/poetry-ci.XXXXXXXX")"
-      trap 'remove_ci_link "${poetry_opt}" "${poetry_keg}"; rm -rf "${poetry_keg}"' EXIT
-      "${python_opt}/bin/python3.12" -m venv "${poetry_keg}"
-      time "${poetry_keg}/bin/python" -m pip install --disable-pip-version-check --only-binary=:all: "poetry==2.5.3"
-      ln -s "${poetry_keg}" "${poetry_opt}"
-      "${poetry_opt}/bin/poetry" --version
-
-      # This Intel smoke test deliberately skips Homebrew dependency builds.
-      time brew install --ignore-dependencies "${stable}"
-    )
+    install_intel_formula "${stable}"
   fi
 
   # On arm64 the cask also installs the formula and its dependencies.
@@ -170,18 +191,7 @@ test_launcher() (
   "${app}/Contents/MacOS/bitcoin-safe" --help >"${RUNNER_TEMP}/bitcoin-safe-help.txt"
   grep -q -- '--network' "${RUNNER_TEMP}/bitcoin-safe-help.txt"
   if [[ "${arch}" == "x86_64" ]]; then
-    # brew test refuses to run when ignored dependencies are absent. Run the
-    # formula's test body directly; arm64 runs the normal Homebrew test.
-    local formula_prefix formula_python
-    formula_prefix="$(brew --prefix "${stable}")"
-    formula_python="${formula_prefix}/libexec/venv/bin/python"
-    "${formula_python}" -I -m pip check
-    "${formula_python}" -I -c '
-from bitcoin_safe.dynamic_lib_load import check_qr_packaging
-import bdkpython, hwilib, pysequoia
-from PyQt6 import QtCore, QtWidgets, QtCharts
-check_qr_packaging()
-'
+    test_intel_formula "${stable}"
   else
     brew test "${stable}"
   fi
@@ -192,10 +202,20 @@ check_qr_packaging()
   brew list --versions "${stable}"
 )
 
-test_main() {
-  brew install --build-from-source "${nightly}"
-  brew test "${nightly}"
-}
+test_main() (
+  local arch formula_prefix
+  arch="$(uname -m)"
+  if [[ "${arch}" == x86_64 ]]; then
+    install_intel_formula "${nightly}"
+    test_intel_formula "${nightly}"
+    formula_prefix="$(brew --prefix "${nightly}")"
+    "${formula_prefix}/bin/bitcoin-safe-main" --help >"${RUNNER_TEMP:?}/bitcoin-safe-main-help.txt"
+    grep -q -- '--network' "${RUNNER_TEMP}/bitcoin-safe-main-help.txt"
+  else
+    brew install --build-from-source "${nightly}"
+    brew test "${nightly}"
+  fi
+)
 
 case "${1:-}" in
   setup) prepare_tap ;;
