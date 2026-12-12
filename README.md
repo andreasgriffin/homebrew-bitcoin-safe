@@ -64,6 +64,14 @@ brew install andreasgriffin/bitcoin-safe/bitcoin-safe-main
 bitcoin-safe-main
 ```
 
+To install the main-branch build with a Finder/Dock launcher instead:
+
+```sh
+brew install --cask andreasgriffin/bitcoin-safe/bitcoin-safe-main-app
+```
+
+This installs the main-branch formula as a dependency and creates **Bitcoin Safe (Main).app** in Applications. Open it from Finder or pin it to the Dock. It is separate from the stable **Bitcoin Safe (Homebrew).app** and the standalone DMG app.
+
 The formula was previously named `bitcoin-safe-nightly`. If you installed the
 old formula, uninstall it before updating the tap and installing `bitcoin-safe-main`.
 The virtual environment contains absolute paths, so reinstall rather than moving
