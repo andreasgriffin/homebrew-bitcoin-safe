@@ -106,85 +106,55 @@ test_gui_startup() {
   return 1
 }
 
-test_launcher() {
+remove_ci_link() {
+  if [[ "$(readlink "$1" 2>/dev/null)" == "$2" ]]; then
+    rm -f "$1"
+  fi
+}
+
+test_launcher() (
   local appdir app expected_sha actual_sha sha_output arch brew_prefix
   appdir="${RUNNER_TEMP:?}/BitcoinSafeApps"
   mkdir -p "${appdir}"
   arch="$(uname -m)"
-  brew_prefix="$(brew --prefix)"
   if [[ "${arch}" == "x86_64" ]]; then
-    # Homebrew no longer publishes bottles for Intel macOS. Avoid compiling
-    # its large dependency tree just to obtain the build-time Poetry CLI.
-    # Install Poetry into a temporary Homebrew-style keg using runner Python
-    # 3.12, which is also the Python version required by the application.
-    local python_framework python_opt poetry_version poetry_keg poetry_keg_parent poetry_opt
+    # Use the runner's Python if Homebrew Python is absent. Keep this
+    # link through the launcher tests because the app venv needs it.
+    brew_prefix="$(brew --prefix)"
+    local python_framework python_opt
     python_framework="/Library/Frameworks/Python.framework/Versions/3.12"
     python_opt="${brew_prefix}/opt/python@3.12"
-    if [[ ! -x "${python_framework}/bin/python3.12" ]]; then
-      echo "Runner-provided Python 3.12 is missing: ${python_framework}" >&2
-      return 1
-    fi
     if [[ ! -x "${python_opt}/bin/python3.12" ]]; then
-      rm -rf "${python_opt}"
+      if [[ -e "${python_opt}" || -L "${python_opt}" || ! -x "${python_framework}/bin/python3.12" ]]; then
+        echo "Cannot safely provide Python 3.12 at ${python_opt}" >&2
+        return 1
+      fi
       ln -s "${python_framework}" "${python_opt}"
-    fi
-
-    # Read the current official Poetry formula version, but install it from
-    # binary wheels rather than building Homebrew's Intel dependency tree.
-    poetry_version="$(
-      curl --fail --silent --show-error https://formulae.brew.sh/api/formula/poetry.json |
-        ruby -rjson -e 'puts JSON.parse(STDIN.read).fetch("versions").fetch("stable")'
-    )"
-
-    # Put the temporary Poetry environment inside a Homebrew-style keg.
-    # This keeps its executable and packages inside the prefix visible to
-    # Homebrew's build sandbox; a symlink to RUNNER_TEMP is not sufficient.
-    poetry_keg_parent="${brew_prefix}/Cellar/poetry-ci"
-    poetry_keg="${poetry_keg_parent}/${poetry_version}"
-    poetry_opt="${brew_prefix}/opt/poetry"
-    if [[ -e "${poetry_opt}" || -L "${poetry_opt}" || -e "${poetry_keg}" ]]; then
-      echo "Refusing to overwrite an existing temporary Poetry installation." >&2
-      return 1
+      trap 'remove_ci_link "${python_opt}" "${python_framework}"' EXIT
     fi
 
     (
-      # Clean up the temporary Homebrew-style dependency on success or failure.
-      trap 'rm -f "${poetry_opt}"; rm -rf "${poetry_keg}" "${poetry_keg_parent}"' EXIT
-
-      mkdir -p "${poetry_keg_parent}"
+      # Pin the wheel-based CLI independently of Homebrew's latest version.
+      local poetry_keg poetry_opt
+      poetry_opt="${brew_prefix}/opt/poetry"
+      if [[ -e "${poetry_opt}" || -L "${poetry_opt}" ]]; then
+        echo "Refusing to overwrite ${poetry_opt}" >&2
+        exit 1
+      fi
+      poetry_keg="$(mktemp -d "${brew_prefix}/Cellar/poetry-ci.XXXXXXXX")"
+      trap 'remove_ci_link "${poetry_opt}" "${poetry_keg}"; rm -rf "${poetry_keg}"' EXIT
       "${python_opt}/bin/python3.12" -m venv "${poetry_keg}"
-      "${poetry_keg}/bin/python" -m pip install --disable-pip-version-check --only-binary=:all: "poetry==${poetry_version}"
-
-      # Wrap Poetry so the formula's `poetry check --lock` runs with maximum
-      # verbosity. Homebrew's command log currently records only the argv,
-      # hiding the actual validation error that caused the previous failure.
-      mv "${poetry_keg}/bin/poetry" "${poetry_keg}/bin/poetry.real"
-      cat >"${poetry_keg}/bin/poetry" <<'POETRY_WRAPPER'
-#!/usr/bin/env bash
-set -euo pipefail
-poetry_real="$(dirname "$0")/poetry.real"
-if [[ "${1:-}" == "check" && "${2:-}" == "--lock" ]]; then
-  echo "Running Poetry lock validation with verbose diagnostics:" >&2
-  exec "${poetry_real}" -vvv "$@"
-fi
-exec "${poetry_real}" "$@"
-POETRY_WRAPPER
-      chmod 0755 "${poetry_keg}/bin/poetry"
-
+      time "${poetry_keg}/bin/python" -m pip install --disable-pip-version-check --only-binary=:all: "poetry==2.5.3"
       ln -s "${poetry_keg}" "${poetry_opt}"
-      test -x "${poetry_opt}/bin/poetry"
       "${poetry_opt}/bin/poetry" --version
 
-      # The formula declares Poetry as a build dependency. The temporary opt
-      # prefix above provides that dependency to superenv without installing
-      # Homebrew's full Intel dependency tree or changing the formula.
-      brew install --ignore-dependencies "${stable}"
+      # This Intel smoke test deliberately skips Homebrew dependency builds.
+      time brew install --ignore-dependencies "${stable}"
     )
   fi
 
-  # On arm64, the cask installs the formula normally. On Intel it is already
-  # installed above, so this only installs the launcher cask.
-  brew install --cask --appdir="${appdir}" "${cask}"
+  # On arm64 the cask also installs the formula and its dependencies.
+  time brew install --cask --appdir="${appdir}" "${cask}"
   brew list --versions "${stable}"
   app="${appdir}/Bitcoin Safe (Homebrew).app"
   test -x "${app}/Contents/MacOS/bitcoin-safe"
@@ -219,7 +189,7 @@ check_qr_packaging()
   HOMEBREW_NO_AUTOREMOVE=1 brew uninstall --cask "${cask}"
   test ! -e "${app}"
   brew list --versions "${stable}"
-}
+)
 
 test_main() {
   brew install --build-from-source "${nightly}"
