@@ -45,7 +45,10 @@ class BitcoinSafe < Formula
     cd project do
       raise "Missing poetry.lock" unless (project/"poetry.lock").file?
 
-      system "poetry", "check", "--lock"
+      poetry_path = Utils.safe_popen_read("which", "poetry").strip
+      puts "Poetry executable: #{poetry_path}"
+      system "poetry", "--version"
+      system "poetry", "-vvv", "check", "--lock"
       actual_venv = Utils.safe_popen_read("poetry", "env", "info", "--path").strip
       raise "Unexpected Poetry environment: #{actual_venv}" if Pathname(actual_venv).realpath != venv.realpath
 
