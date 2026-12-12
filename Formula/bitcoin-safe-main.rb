@@ -6,7 +6,7 @@ class BitcoinSafeMain < Formula
   version "2.5.0a0"
   sha256 "9e7583c03035c33af58b7129b43ed801ab9ebd38d20be3132e2465917aed8653"
   license "GPL-3.0-only"
-  revision 2
+  revision 3
   version_scheme 1
 
   depends_on "poetry" => :build
