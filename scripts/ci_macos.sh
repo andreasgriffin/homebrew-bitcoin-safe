@@ -153,8 +153,7 @@ test_launcher() {
 
       mkdir -p "${poetry_keg_parent}"
       "${python_opt}/bin/python3.12" -m venv "${poetry_keg}"
-      "${poetry_keg}/bin/python" -m pip install \\
-        --disable-pip-version-check --only-binary=:all: "poetry==${poetry_version}"
+      "${poetry_keg}/bin/python" -m pip install --disable-pip-version-check --only-binary=:all: "poetry==${poetry_version}"
 
       # Wrap Poetry so the formula's `poetry check --lock` runs with maximum
       # verbosity. Homebrew's command log currently records only the argv,
