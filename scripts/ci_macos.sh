@@ -146,11 +146,15 @@ test_launcher() {
     "${poetry_python}" -m venv "${poetry_venv}"
     "${poetry_venv}/bin/python" -m pip install \
       --disable-pip-version-check --only-binary=:all: "poetry==${poetry_version}"
-    ln -sfn "${poetry_venv}/bin/poetry" "${brew_prefix}/bin/poetry"
 
-    # The formula install method needs Python 3.12 and Poetry. Runtime tools
-    # are supplied by the runner; arm64 validates the complete dependency set.
-    brew install --ignore-dependencies "${stable}"
+    # Check that the downloaded Poetry executable itself starts successfully.
+    "${poetry_venv}/bin/poetry" --version
+
+    # Homebrew's superenv filters arbitrary PATH entries. Use the standard
+    # build environment and explicitly pass the temporary Poetry venv first,
+    # so the formula's `system "poetry", "check", "--lock"` can find Poetry.
+    PATH="${poetry_venv}/bin:${PATH}" \
+      brew install --env=std --ignore-dependencies "${stable}"
   fi
 
   # On arm64, the cask installs the formula normally. On Intel it is already
