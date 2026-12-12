@@ -107,7 +107,8 @@ test_gui_startup() {
 }
 
 remove_ci_link() {
-  if [[ "$(readlink "$1" 2>/dev/null)" == "$2" ]]; then
+  local target
+  if target="$(readlink "$1" 2>/dev/null)" && [[ "${target}" == "$2" ]]; then
     rm -f "$1"
   fi
 }
