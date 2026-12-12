@@ -117,7 +117,7 @@ test_launcher() {
     # its large dependency tree just to obtain the build-time Poetry CLI.
     # Use runner-provided Python and install the matching Poetry version from
     # PyPI. The arm64 job still tests the full Homebrew dependency install.
-    local python_framework python_opt poetry_python poetry_version poetry_venv
+    local python_framework python_opt poetry_python poetry_version poetry_venv poetry_opt
     python_framework="/Library/Frameworks/Python.framework/Versions/3.12"
     python_opt="${brew_prefix}/opt/python@3.12"
     if [[ ! -x "${python_framework}/bin/python3.12" ]]; then
@@ -150,11 +150,26 @@ test_launcher() {
     # Check that the downloaded Poetry executable itself starts successfully.
     "${poetry_venv}/bin/poetry" --version
 
-    # Homebrew's superenv filters arbitrary PATH entries. Use the standard
-    # build environment and explicitly pass the temporary Poetry venv first,
-    # so the formula's `system "poetry", "check", "--lock"` can find Poetry.
-    PATH="${poetry_venv}/bin:${PATH}" \
-      brew install --env=std --ignore-dependencies "${stable}"
+    # The formula declares Poetry as a build dependency. Homebrew's superenv
+    # exposes declared dependencies' opt/bin directories, but strips arbitrary
+    # PATH entries such as /usr/local/bin and the caller's PATH. Provide a
+    # temporary opt prefix for our Poetry venv so `system "poetry", ...` can
+    # resolve it without disabling superenv or changing the formula.
+    poetry_opt="${brew_prefix}/opt/poetry"
+    if [[ -e "${poetry_opt}" || -L "${poetry_opt}" ]]; then
+      echo "Refusing to overwrite an existing Poetry prefix: ${poetry_opt}" >&2
+      return 1
+    fi
+    ln -s "${poetry_venv}" "${poetry_opt}"
+
+    # Always remove the temporary opt symlink, including if validation or
+    # the Homebrew installation fails.
+    (
+      trap 'rm -f "${poetry_opt}"' EXIT
+      test -x "${poetry_opt}/bin/poetry"
+      "${poetry_opt}/bin/poetry" --version
+      brew install --ignore-dependencies "${stable}"
+    )
   fi
 
   # On arm64, the cask installs the formula normally. On Intel it is already
