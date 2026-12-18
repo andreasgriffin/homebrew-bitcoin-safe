@@ -2,11 +2,11 @@ class BitcoinSafeMain < Formula
   desc "Development snapshot of Bitcoin Safe from the upstream main branch"
   homepage "https://bitcoin-safe.org/"
   # Snapshot fields managed by scripts/sync_release.py --nightly.
-  url "https://github.com/andreasgriffin/bitcoin-safe/archive/b8c53e8cd7daf0a47240ccd083e88d15ba5e774c.tar.gz"
+  url "https://github.com/andreasgriffin/bitcoin-safe/archive/6881b2959a772624cb738055f95d5dd550ad2ccb.tar.gz"
   version "2.5.0a0"
-  sha256 "010ae220c19e1e1f223f0126c76a356f294c47b0ed07aa634f768bbaa4a4d541"
+  sha256 "c846320cc09bce31c2840ad6307a3334b4022f881ad2a83732733338b5061b9d"
   license "GPL-3.0-only"
-  revision 6
+  revision 7
   version_scheme 1
 
   depends_on "poetry" => :build
