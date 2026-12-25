@@ -19,7 +19,8 @@ class BitcoinSafe < Formula
   # Poetry retrieves locked dependencies from PyPI and GitHub at build time.
   allow_network_access! :build
 
-  # Both builds bundle Expat. Homebrew/core#277330 affects system-linked Python.
+  # Both builds bundle Expat to avoid the macOS 26.0–26.2 system Expat mismatch.
+  # https://github.com/Homebrew/homebrew-core/issues/277330
   resource "cpython" do
     on_arm do
       url "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-aarch64-apple-darwin-install_only.tar.gz"
