@@ -81,10 +81,42 @@ test_gui_startup() {
   return 1
 }
 
+# Intel runners can spend the entire job compiling GnuPG dependencies.
+# Exercise the private runtime and locked packages directly on these runners.
+test_intel_formula() {
+  local runtime
+  runtime="$(brew --prefix "${1}")/libexec"
+  echo "Checking Intel Python runtime and packages for ${1}"
+  "${runtime}/venv/bin/python" -I -m pip check
+  "${runtime}/venv/bin/python" -I -c '
+import pathlib, pyexpat, ssl, subprocess, sys
+assert pathlib.Path(sys.base_prefix).resolve() == pathlib.Path(sys.argv[1]).resolve()
+links = subprocess.check_output(["/usr/bin/otool", "-L", pyexpat.__file__], text=True)
+assert "/usr/lib/libexpat" not in links, links
+from bitcoin_safe.dynamic_lib_load import check_qr_packaging
+import bdkpython, hwilib, pysequoia
+from PyQt6 import QtCore, QtWidgets, QtCharts
+check_qr_packaging()
+' "${runtime}/python"
+}
+
+check_help() {
+  local output
+  output="${RUNNER_TEMP:?}/bitcoin-safe-help.txt"
+  echo "Checking ${1} --help (120 second timeout)"
+  /usr/bin/perl -e 'alarm 120; exec @ARGV or die $!' -- "${1}" --help >"${output}"
+  grep -q -- '--network' "${output}"
+  echo "Help output includes --network."
+}
+
 test_launcher() (
-  local appdir app expected_sha actual_sha sha_output
+  local appdir app expected_sha actual_sha sha_output arch
   appdir="${RUNNER_TEMP:?}/BitcoinSafeApps"
   mkdir -p "${appdir}"
+  arch="$(uname -m)"
+  if [[ "${arch}" == "x86_64" ]]; then
+    time brew install --ignore-dependencies "${stable}"
+  fi
   time brew install --cask --appdir="${appdir}" "${cask}" | tee "${RUNNER_TEMP}/bitcoin-safe-install.log"
   grep -Fq 'Start Bitcoin Safe (Homebrew)' "${RUNNER_TEMP}/bitcoin-safe-install.log"
   brew list --versions "${stable}"
@@ -98,9 +130,12 @@ test_launcher() (
   actual_sha="${sha_output%% *}"
   test "${actual_sha}" = "${expected_sha}"
   /bin/sh -n "${app}/Contents/MacOS/bitcoin-safe"
-  "${app}/Contents/MacOS/bitcoin-safe" --help >"${RUNNER_TEMP}/bitcoin-safe-help.txt"
-  grep -q -- '--network' "${RUNNER_TEMP}/bitcoin-safe-help.txt"
-  brew test "${stable}"
+  check_help "${app}/Contents/MacOS/bitcoin-safe"
+  if [[ "${arch}" == "x86_64" ]]; then
+    test_intel_formula "${stable}"
+  else
+    brew test "${stable}"
+  fi
   test_gui_startup "${app}"
   # Explicitly test removing only the launcher, not unused dependencies.
   HOMEBREW_NO_AUTOREMOVE=1 brew uninstall --cask "${cask}"
@@ -109,8 +144,17 @@ test_launcher() (
 )
 
 test_main() (
-  brew install --build-from-source "${nightly}"
-  brew test "${nightly}"
+  local arch formula_prefix
+  arch="$(uname -m)"
+  if [[ "${arch}" == "x86_64" ]]; then
+    brew install --ignore-dependencies "${nightly}"
+    test_intel_formula "${nightly}"
+    formula_prefix="$(brew --prefix "${nightly}")"
+    check_help "${formula_prefix}/bin/bitcoin-safe-main"
+  else
+    brew install --build-from-source "${nightly}"
+    brew test "${nightly}"
+  fi
 )
 
 case "${1:-}" in

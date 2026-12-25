@@ -199,7 +199,10 @@ required for PR merges:
 - `macOS installation (macos-26)`
 
 All three macOS jobs require the stable Cask installation, formula smoke tests,
-launcher checks and launcher removal to pass. The main-branch formula smoke test
+launcher checks and launcher removal to pass. Apple Silicon runs the full
+dependency installation and `brew test`. Intel CI skips Homebrew dependencies
+to avoid lengthy source builds and runs the runtime, package, QR and CLI
+checks directly. It does not verify GnuPG or libusb installation. The main-branch formula smoke test
 is required on Apple Silicon and advisory on Intel, matching release synchronization.
 Homebrew recipe and workflow style, ShellCheck and shell formatting are required
 on Apple Silicon. Shell formatting uses explicit shfmt options (without
