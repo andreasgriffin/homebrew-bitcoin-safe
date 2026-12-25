@@ -56,7 +56,7 @@ cask "bitcoin-safe-main-app" do
 
   # Homebrew records caveats before installing dependencies. Wait for the app.
   postflight_steps do
-    instructions = <<~EOS
+    run "/usr/bin/printf", args: ["%s", <<~EOS], print_stdout: true
       Start Bitcoin Safe (Main)
         Finder: Open "{{appdir}}/Bitcoin Safe (Main).app"
         Terminal: bitcoin-safe-main
@@ -65,6 +65,5 @@ cask "bitcoin-safe-main-app" do
         brew update
         brew upgrade andreasgriffin/bitcoin-safe/bitcoin-safe-main
     EOS
-    run "/usr/bin/printf", args: ["%s", instructions], print_stdout: true
   end
 end

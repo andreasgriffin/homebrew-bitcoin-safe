@@ -16,9 +16,6 @@ class BitcoinSafeMain < Formula
   # Keep wheel-provided @rpath install names; pysequoia has limited Mach-O header space.
   preserve_rpath
 
-  # Poetry retrieves locked dependencies from PyPI and GitHub at build time.
-  allow_network_access! :build
-
   # Both builds bundle Expat to avoid the macOS 26.0–26.2 system Expat mismatch.
   # https://github.com/Homebrew/homebrew-core/issues/277330
   resource "cpython" do
@@ -31,6 +28,9 @@ class BitcoinSafeMain < Formula
       sha256 "b97d29d167d50b9e266b853edfcf8a2ff7923fb063cdf72c7e8f62e4ea9fc2f6"
     end
   end
+
+  # Poetry retrieves locked dependencies from PyPI and GitHub at build time.
+  allow_network_access! :build
 
   def install
     # Keep the source tree and the editable root package at a permanent keg path.
