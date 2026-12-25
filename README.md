@@ -14,6 +14,28 @@ This installs the source-based formula as a dependency and creates **Bitcoin Saf
 brew install --cask --appdir="$HOME/Applications" andreasgriffin/bitcoin-safe/bitcoin-safe-app
 ```
 
+### macOS 26.0–26.2
+
+Older tap revisions can fail in `ensurepip` with a missing
+`_XML_SetAllocTrackerActivationThreshold` symbol. [Homebrew traced this to
+the SDK and system Expat mismatch](https://github.com/Homebrew/homebrew-core/issues/277330).
+Run `brew update` and retry the installation. For an existing installation,
+upgrade the formula as described below. If installation still fails, update
+macOS or use the [standalone DMG](https://bitcoin-safe.org/). There is no
+need to rebuild shared Python installations for this tap.
+
+Both formulae install a checksum-pinned [standalone CPython](https://github.com/astral-sh/python-build-standalone)
+inside each keg. It bundles Expat and OpenSSL. The build installs Poetry
+temporarily from wheels checked against the source archive's `poetry.lock`.
+Homebrew still manages GnuPG, libusb and their dependencies. Review the
+transaction with `brew install --dry-run andreasgriffin/bitcoin-safe/bitcoin-safe`
+if other software relies on shared libraries.
+
+Maintainers should update both architectures' CPython URLs and SHA-256 values
+in both formulae for security releases and bump the formula revisions.
+The source lockfile must include Poetry in the dev group and wheel hashes
+for its dependencies on both architectures.
+
 ## Start Bitcoin-Safe
 
 **Option 1 — Graphical icon:** Open your Applications folder and double-click **Bitcoin Safe (Homebrew)**. You can also pin the icon to the Dock.
@@ -35,7 +57,7 @@ brew uninstall --cask andreasgriffin/bitcoin-safe/bitcoin-safe-app
 brew uninstall andreasgriffin/bitcoin-safe/bitcoin-safe
 ```
 
-Neither recipe deletes wallet data. The launcher uses the existing `icon.icns` from a fixed upstream commit with a verified SHA-256; Homebrew builds the small shell-based app bundle locally. No new release assets or quarantine-removal steps are required. macOS may request permission for features such as camera or Bluetooth access. The **Validate Bitcoin-Safe tap** workflow checks install, icon, command forwarding and uninstall on ARM and Intel; it does not test the graphical interface or device permissions.
+Neither recipe deletes wallet data. The launcher uses the existing `icon.icns` from a fixed upstream commit with a verified SHA-256; Homebrew builds the small shell-based app bundle locally. No new release assets or quarantine-removal steps are required. macOS may request permission for features such as camera or Bluetooth access. The **Validate Bitcoin-Safe tap** workflow checks install, icon, command forwarding and uninstall on ARM and Intel; it checks GUI startup but does not exercise device permissions. The running process may appear as Python because the launcher starts the interpreter.
 
 ## Terminal-only installation
 
@@ -174,8 +196,9 @@ required for PR merges:
 - `Static checks`
 - `macOS installation (macos-15)`
 - `macOS installation (macos-15-intel)`
+- `macOS installation (macos-26)`
 
-Both macOS jobs require the stable Cask installation, formula smoke tests,
+All three macOS jobs require the stable Cask installation, formula smoke tests,
 launcher checks and launcher removal to pass. The main-branch formula smoke test
 is required on Apple Silicon and advisory on Intel, matching release synchronization.
 Homebrew recipe and workflow style, ShellCheck and shell formatting are required
@@ -185,6 +208,10 @@ To format shell scripts locally, run
 `shfmt --write --language-dialect bash --indent 2 --case-indent scripts/*.sh`.
 Formula and cask audits remain advisory. The cask audit excludes only `sha256_no_check_if_unversioned` because
 the icon URL is pinned to an upstream commit; its SHA-256 verification is retained.
+
+The hosted macOS 26 image advances with GitHub's updates. It does not
+guarantee coverage of 26.1. Each formula test checks that the private
+interpreter is in use and that `pyexpat` does not link to system Expat.
 
 The macOS checks share `scripts/ci_macos.sh` with the release synchronization
 workflow. They test the recipes from the workflow checkout, including any

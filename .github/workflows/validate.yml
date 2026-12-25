@@ -22,4 +22,5 @@ jobs:
           ruby -c Formula/bitcoin-safe.rb
           ruby -c Formula/bitcoin-safe-main.rb
           ruby -c Casks/bitcoin-safe-app.rb
+          ruby -c Casks/bitcoin-safe-main-app.rb
           bash -n scripts/ci_macos.sh

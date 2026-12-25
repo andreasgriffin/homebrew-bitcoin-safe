@@ -54,18 +54,17 @@ cask "bitcoin-safe-main-app" do
     run "/usr/bin/plutil", args: ["-lint", "{{staged_path}}/Bitcoin Safe (Main).app/Contents/Info.plist"]
   end
 
-  caveats <<~EOS
-    Start the main-branch development build
-    ---------------------------------------
-    1. Graphical icon (Finder or Dock)
-       Open Applications and double-click Bitcoin Safe (Main).
+  # Homebrew records caveats before installing dependencies. Wait for the app.
+  postflight_steps do
+    instructions = <<~EOS
+      Start Bitcoin Safe (Main)
+        Finder: Open "{{appdir}}/Bitcoin Safe (Main).app"
+        Terminal: bitcoin-safe-main
 
-    2. Terminal
-       bitcoin-safe-main
-
-    Update the development build
-    -----------------------------
-       brew update
-       brew upgrade andreasgriffin/bitcoin-safe/bitcoin-safe-main
-  EOS
+      Update Bitcoin Safe (Main)
+        brew update
+        brew upgrade andreasgriffin/bitcoin-safe/bitcoin-safe-main
+    EOS
+    run "/usr/bin/printf", args: ["%s", instructions], print_stdout: true
+  end
 end

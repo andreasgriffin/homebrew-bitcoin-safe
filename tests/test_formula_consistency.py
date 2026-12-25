@@ -25,6 +25,6 @@ class FormulaConsistencyTests(unittest.TestCase):
         )
         self.assertEqual(nightly.count(override), 1)
         normalized = nightly.replace(override, "").replace("bitcoin-safe-main", "bitcoin-safe")
-        for start in ("def install", "test do"):
+        for start in ('resource "cpython" do', "def install", "test do"):
             with self.subTest(block=start):
                 self.assertEqual(shared_block(stable, start), shared_block(normalized, start))

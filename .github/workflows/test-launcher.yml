@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-15-intel]
+        runner: [macos-15, macos-15-intel, macos-26]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     env:
@@ -38,7 +38,7 @@ jobs:
         # Avoid a second full source build on Intel. The stable formula is
         # still tested on both architectures; nightly is tested on Apple Silicon
         # here and by the release-sync workflow.
-        if: matrix.runner == 'macos-15'
+        if: matrix.runner != 'macos-15-intel'
         run: bash scripts/ci_macos.sh main
       - name: Homebrew recipe and workflow style
         if: matrix.runner == 'macos-15'
