@@ -6,7 +6,7 @@ class BitcoinSafeMain < Formula
   version "2.5.0a0"
   sha256 "dc27fd5ff8403425d822d19ee937edac3e1e5966edba1d6c7adfaa657042dc15"
   license "GPL-3.0-only"
-  revision 14
+  revision 15
   version_scheme 1
 
   depends_on "gnupg"
